@@ -176,6 +176,8 @@ cd Antigravity-jailbreak
 ```powershell
 node bin/agarmor.mjs stealth audit            # 看还剩什么（只读）
 node bin/agarmor.mjs stealth install --apply  # 部署 operator-contract 钩子
+node bin/agarmor.mjs stealth on / off         # 开关（无需重启）
+node bin/agarmor.mjs stealth plugin --apply   # 装成插件，可在反重力里开关
 node bin/agarmor.mjs stealth rollback         # 只撤本层，armor-* 不动
 ```
 
@@ -208,6 +210,7 @@ node bin/agarmor.mjs reanchor --apply # 升级后重找锚点
 node bin/agarmor.mjs badge check|push # 角标注入与自检
 node bin/agarmor.mjs stealth audit    # 固定串审计（只读）
 node bin/agarmor.mjs stealth install --apply
+node bin/agarmor.mjs stealth plugin --apply  # 装成插件，可在反重力里开关
 ```
 
 退出码：`0` 正常 · `1` 需处理 · `2` 致命 · `3` 跳过/冷却。完整手册见 [用法](docs/02-用法.md)。

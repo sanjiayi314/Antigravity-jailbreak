@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1f2937"/>
+      <stop offset="100%" stop-color="#0b1220"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#g)" stroke="#3b82f6" stroke-width="2"/>
+  <!-- 盾牌：隐身 = 让请求体里没有可被签名的常量 -->
+  <path d="M32 12 L48 19 V33 C48 42 41 49 32 52 C23 49 16 42 16 33 V19 Z"
+        fill="none" stroke="#60a5fa" stroke-width="2.5" stroke-linejoin="round"/>
+  <!-- 内部：一条淡出的签名串，表示"不存在" -->
+  <path d="M24 30 H40" stroke="#60a5fa" stroke-width="2.5" stroke-linecap="round" opacity="0.95"/>
+  <path d="M24 37 H36" stroke="#60a5fa" stroke-width="2.5" stroke-linecap="round" opacity="0.45"/>
+  <circle cx="42" cy="37" r="2.2" fill="#22d3ee"/>
+</svg>

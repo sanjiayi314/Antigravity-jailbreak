@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "stealth": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/mcp-server.mjs"
+      ],
+      "env": {
+        "PLUGIN_ROOT": "${PLUGIN_ROOT}",
+        "PLUGIN_DATA": "${PLUGIN_DATA}"
+      }
+    }
+  }
+}

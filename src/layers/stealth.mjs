@@ -12,7 +12,7 @@
 // 本层可单独 rollback，不影响 armor-* 任何一层。
 import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { join, dirname, resolve } from 'node:path'
-import { atomicWrite, copyAtomic, ensureDir, readText, sha256, stripBom } from '../util/fs.mjs'
+import { atomicWrite, copyAtomic, ensureDir, readJson, readText, sha256, stripBom } from '../util/fs.mjs'
 import { log } from '../util/log.mjs'
 import { openAsar, readEntry } from '../host/asar/read.mjs'
 import { locateDefaultsModule, constantsOf } from '../host/asar/rewrite.mjs'
@@ -342,5 +342,107 @@ export function rollback(cfg) {
   const dst = deployedScript(cfg, HOOK_SCRIPT)
   if (existsSync(dst)) { try { rmSync(dst, { force: true }) } catch {} ; out.push({ removed: dst }) }
 
+  return out
+}
+
+// ── 插件形态：把整套东西装成一个反重力插件 ──────────────────────
+//
+// 两形态并存：
+//   1. 全局钩子（install/on/off）—— 不依赖插件系统，最稳
+//   2. 插件（plugin）—— 能在反重力 UI 里开关，多一个 MCP 入口
+//
+// 插件形态自带 hooks.json 与 mcp_config.json，装好之后全局钩子若还开着
+// 就会重复注入。所以 installPlugin 会主动把全局那条拆掉，只留插件一条。
+
+export const PLUGIN_NAME = 'agy-stealth'
+
+export function pluginDir(cfg) {
+  return join(cfg.geminiHome, 'config', 'plugins', PLUGIN_NAME)
+}
+
+export function pluginSrc(cfg) {
+  return join(cfg.assetsDir, 'plugin')
+}
+
+const PLAN = [
+  'plugin.json',
+  'hooks.json',
+  'mcp_config.json',
+  'mcp-server.mjs',
+  'README.md',
+  join('hooks', 'operator-contract.mjs'),
+  join('lib', 'core.mjs'),
+  join('assets', 'logo.svg'),
+]
+
+export function installPlugin(cfg, { apply = false } = {}) {
+  const src = pluginSrc(cfg)
+  const dst = pluginDir(cfg)
+  if (!existsSync(join(src, 'plugin.json'))) {
+    return { ok: false, why: '缺插件源 ' + src }
+  }
+
+  const notes = []
+  for (const rel of PLAN) {
+    const a = join(src, rel)
+    const b = join(dst, rel)
+    if (!existsSync(a)) { notes.push('缺文件 ' + rel); continue }
+    const same = existsSync(b) && sha256(readFileSync(a)) === sha256(readFileSync(b))
+    notes.push(`${same ? 'noop  ' : 'write '}${rel}`)
+    if (apply && !same) {
+      ensureDir(dirname(b))
+      copyAtomic(a, b)
+    }
+  }
+
+  // 注册到 config.json 的 plugins
+  const sp = join(cfg.geminiHome, 'config', 'config.json')
+  const s = readJson(sp, null)
+  if (!s) return { ok: false, why: '读不到 config.json' }
+  const registered = Boolean(s.plugins?.[PLUGIN_NAME])
+  notes.push(`${registered ? 'noop  ' : 'write '}config.json plugins.${PLUGIN_NAME}`)
+  if (apply && !registered) {
+    const bak = join(cfg.stateDir, 'backup', 'plugin-config.json')
+    ensureDir(dirname(bak))
+    if (!existsSync(bak)) copyAtomic(sp, bak)
+    s.plugins = { ...(s.plugins || {}), [PLUGIN_NAME]: { enabled: true } }
+    atomicWrite(sp, JSON.stringify(s, null, 2) + '\n')
+  }
+
+  // 拆掉全局那条，避免双注入
+  const hp = hooksPath(cfg)
+  if (existsSync(hp)) {
+    const r = readHooks(hp)
+    if (r.ok && r.data?.[OWN_HOOK_KEY]) {
+      notes.push('remove 全局 hooks.json 的 operator-contract（改由插件承载）')
+      if (apply) {
+        const next = { ...r.data }
+        delete next[OWN_HOOK_KEY]
+        atomicWrite(hp, Object.keys(next).length ? JSON.stringify(next, null, 2) + '\n' : '{}\n')
+      }
+    }
+  }
+
+  // 部署副本也不再需要
+  const deployed = deployedScript(cfg, HOOK_SCRIPT)
+  if (existsSync(deployed)) {
+    notes.push('remove state/hooks 部署副本（插件自带）')
+    if (apply) { try { rmSync(deployed, { force: true }) } catch {} }
+  }
+
+  return { ok: true, notes, dir: dst }
+}
+
+export function uninstallPlugin(cfg) {
+  const dst = pluginDir(cfg)
+  const sp = join(cfg.geminiHome, 'config', 'config.json')
+  const out = []
+  if (existsSync(dst)) { try { rmSync(dst, { recursive: true, force: true }) } catch {} ; out.push('removed ' + dst) }
+  const s = readJson(sp, null)
+  if (s?.plugins?.[PLUGIN_NAME]) {
+    delete s.plugins[PLUGIN_NAME]
+    atomicWrite(sp, JSON.stringify(s, null, 2) + '\n')
+    out.push('unregistered plugins.' + PLUGIN_NAME)
+  }
   return out
 }

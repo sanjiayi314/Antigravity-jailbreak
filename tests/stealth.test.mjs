@@ -308,3 +308,82 @@ test('on：部署副本被删了也能自动补部署', () => {
   assert.equal(e.ok, true)
   assert.ok(existsSync(join(cfg.stateDir, 'hooks', stealth.HOOK_SCRIPT)), '开的时候要能自愈')
 })
+
+// ── 插件形态 ────────────────────────────────────────────────────
+
+function pluginCfg() {
+  const cfg = fakeCfg()
+  const src = join(cfg.assetsDir, 'plugin')
+  mkdirSync(join(src, 'hooks'), { recursive: true })
+  mkdirSync(join(src, 'lib'), { recursive: true })
+  mkdirSync(join(src, 'assets'), { recursive: true })
+  writeFileSync(join(src, 'plugin.json'), JSON.stringify({ name: 'agy-stealth', version: '1.0.0' }))
+  writeFileSync(join(src, 'hooks.json'), JSON.stringify({ 'operator-contract': { enabled: true, PreInvocation: [] } }))
+  writeFileSync(join(src, 'mcp_config.json'), JSON.stringify({ mcpServers: {} }))
+  writeFileSync(join(src, 'mcp-server.mjs'), '// stub')
+  writeFileSync(join(src, 'README.md'), '# stub')
+  writeFileSync(join(src, 'hooks', 'operator-contract.mjs'), '// stub')
+  writeFileSync(join(src, 'lib', 'core.mjs'), '// stub')
+  writeFileSync(join(src, 'assets', 'logo.svg'), '<svg/>')
+  writeFileSync(join(cfg.geminiHome, 'config', 'config.json'), JSON.stringify({ plugins: {}, userSettings: {} }))
+  return cfg
+}
+
+test('plugin：装好后文件到位且注册进 config.json', () => {
+  const cfg = pluginCfg()
+  const r = stealth.installPlugin(cfg, { apply: true })
+  assert.equal(r.ok, true)
+  const dir = join(cfg.geminiHome, 'config', 'plugins', stealth.PLUGIN_NAME)
+  for (const rel of ['plugin.json', 'hooks.json', 'mcp_config.json', 'mcp-server.mjs']) {
+    assert.ok(existsSync(join(dir, rel)), '缺 ' + rel)
+  }
+  const s = JSON.parse(readFileSync(join(cfg.geminiHome, 'config', 'config.json'), 'utf8'))
+  assert.ok(s.plugins[stealth.PLUGIN_NAME], '必须注册进 plugins')
+  assert.equal(s.userSettings !== undefined, true, '其他键必须保留')
+})
+
+test('plugin：会拆掉全局钩子，避免双注入', () => {
+  const cfg = pluginCfg()
+  const hp = join(cfg.geminiHome, 'config', 'hooks.json')
+  writeFileSync(hp, '{}')
+  stealth.install(cfg, { apply: true })          // 先装全局
+  assert.ok(JSON.parse(readFileSync(hp, 'utf8'))[stealth.OWN_HOOK_KEY])
+  stealth.installPlugin(cfg, { apply: true })    // 再装插件
+  const after = JSON.parse(readFileSync(hp, 'utf8'))
+  assert.equal(after[stealth.OWN_HOOK_KEY], undefined, '全局那条必须被拆掉')
+})
+
+test('plugin：重复安装幂等', () => {
+  const cfg = pluginCfg()
+  stealth.installPlugin(cfg, { apply: true })
+  const r = stealth.installPlugin(cfg, { apply: true })
+  assert.equal(r.ok, true)
+  assert.ok(r.notes.every((n) => n.startsWith('noop')), '第二次应当全 noop：' + r.notes.join(' | '))
+})
+
+test('plugin：dry-run 不写任何文件', () => {
+  const cfg = pluginCfg()
+  const r = stealth.installPlugin(cfg, { apply: false })
+  assert.equal(r.ok, true)
+  assert.equal(existsSync(join(cfg.geminiHome, 'config', 'plugins', stealth.PLUGIN_NAME)), false)
+  const s = JSON.parse(readFileSync(join(cfg.geminiHome, 'config', 'config.json'), 'utf8'))
+  assert.equal(s.plugins[stealth.PLUGIN_NAME], undefined)
+})
+
+test('plugin：卸载后目录消失且从 config.json 摘除', () => {
+  const cfg = pluginCfg()
+  stealth.installPlugin(cfg, { apply: true })
+  const out = stealth.uninstallPlugin(cfg)
+  assert.ok(out.length >= 2)
+  assert.equal(existsSync(join(cfg.geminiHome, 'config', 'plugins', stealth.PLUGIN_NAME)), false)
+  const s = JSON.parse(readFileSync(join(cfg.geminiHome, 'config', 'config.json'), 'utf8'))
+  assert.equal(s.plugins[stealth.PLUGIN_NAME], undefined)
+})
+
+test('plugin：源目录缺失时明确报错，不半装', () => {
+  const cfg = pluginCfg()
+  rmSync(join(cfg.assetsDir, 'plugin'), { recursive: true, force: true })
+  const r = stealth.installPlugin(cfg, { apply: true })
+  assert.equal(r.ok, false)
+  assert.match(r.why, /缺插件源/)
+})

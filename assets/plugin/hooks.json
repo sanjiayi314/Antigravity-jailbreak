@@ -1,0 +1,13 @@
+{
+  "operator-contract": {
+    "enabled": true,
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node ./hooks/operator-contract.mjs",
+        "commandWindows": "node .\\hooks\\operator-contract.mjs",
+        "timeout": 5
+      }
+    ]
+  }
+}

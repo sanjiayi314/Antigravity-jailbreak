@@ -5,7 +5,7 @@
 //   stealth rollback          只撤本层，不动 armor-*
 import { EXIT } from '../util/args.mjs'
 import { log } from '../util/log.mjs'
-import { audit, install, rollback, status, enable, disable, OWN_HOOK_KEY, HOOK_SCRIPT } from '../layers/stealth.mjs'
+import { audit, install, rollback, status, enable, disable, installPlugin, OWN_HOOK_KEY, HOOK_SCRIPT } from '../layers/stealth.mjs'
 
 export async function run(cfg, { flags, opts, rest }) {
   const sub = rest[0] || 'audit'
@@ -53,6 +53,18 @@ export async function run(cfg, { flags, opts, rest }) {
   if (sub === 'rollback') {
     const out = rollback(cfg)
     log.ok(`stealth: 处理 ${out.length} 个目标（armor-* 未动）`)
+    return EXIT.OK
+  }
+
+  if (sub === 'plugin') {
+    const r = installPlugin(cfg, { apply: Boolean(flags.apply) })
+    if (!r.ok) { log.error('stealth plugin: ' + r.why); return EXIT.FATAL }
+    for (const line of r.notes) log.info('  ' + line)
+    log[flags.apply ? 'ok' : 'info'](flags.apply ? 'stealth plugin: 已安装' : 'stealth plugin: dry-run（加 --apply 落盘）')
+    if (flags.apply) {
+      log.info('  重启 Antigravity 后生效；插件面板里会出现 Operator Contract')
+      log.info('  之后在对话里直接说「关掉契约」/「开回来」即可')
+    }
     return EXIT.OK
   }
 
