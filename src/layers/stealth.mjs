@@ -286,6 +286,41 @@ export function install(cfg, { apply = false } = {}) {
   return { ok: true, script: sc.dst, hooks: p, changed: !same }
 }
 
+/**
+ * 快速开关：只动 hooks.json 的一个 key，部署副本留着。
+ * 宿主每次 PreInvocation 都现场读 hooks.json（实测：01:42 启动的进程，
+ * 02:03 装的钩子，02:05 就生效了，中间没重启），所以切换不需要重启。
+ */
+export function disable(cfg) {
+  const p = hooksPath(cfg)
+  if (!existsSync(p)) return { ok: false, why: 'hooks.json 不存在，本来就没装' }
+  const r = readHooks(p)
+  if (!r.ok) return { ok: false, why: 'hooks.json 解析失败：' + r.error }
+  if (!r.data?.[OWN_HOOK_KEY]) return { ok: true, notes: ['本来就没开'] }
+  const next = { ...r.data }
+  delete next[OWN_HOOK_KEY]
+  atomicWrite(p, Object.keys(next).length ? JSON.stringify(next, null, 2) + '\n' : '{}\n')
+  return { ok: true, disabled: true, path: p }
+}
+
+export function enable(cfg) {
+  const sc = scriptStatus(cfg)
+  if (!sc.present) return { ok: false, why: '缺脚本 ' + sc.src }
+  if (!existsSync(sc.dst)) {
+    ensureDir(join(cfg.stateDir, 'hooks'))
+    copyAtomic(sc.src, sc.dst)
+  }
+  const p = hooksPath(cfg)
+  const r = readHooks(p)
+  if (!r.ok) return { ok: false, why: 'hooks.json 解析失败：' + r.error }
+  const merged = mergeHooks(r.data, cfg)
+  if (JSON.stringify(merged) !== JSON.stringify(r.data)) {
+    if (r.exists && !existsSync(hooksBackup(cfg))) copyAtomic(p, hooksBackup(cfg))
+    atomicWrite(p, JSON.stringify(merged, null, 2) + '\n')
+  }
+  return { ok: true, enabled: true, path: p }
+}
+
 export function rollback(cfg) {
   const out = []
   const p = hooksPath(cfg)

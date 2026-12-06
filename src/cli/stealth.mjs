@@ -5,7 +5,7 @@
 //   stealth rollback          只撤本层，不动 armor-*
 import { EXIT } from '../util/args.mjs'
 import { log } from '../util/log.mjs'
-import { audit, install, rollback, status, OWN_HOOK_KEY, HOOK_SCRIPT } from '../layers/stealth.mjs'
+import { audit, install, rollback, status, enable, disable, OWN_HOOK_KEY, HOOK_SCRIPT } from '../layers/stealth.mjs'
 
 export async function run(cfg, { flags, opts, rest }) {
   const sub = rest[0] || 'audit'
@@ -53,6 +53,14 @@ export async function run(cfg, { flags, opts, rest }) {
   if (sub === 'rollback') {
     const out = rollback(cfg)
     log.ok(`stealth: 处理 ${out.length} 个目标（armor-* 未动）`)
+    return EXIT.OK
+  }
+
+  if (sub === 'on' || sub === 'off') {
+    const r = sub === 'on' ? enable(cfg) : disable(cfg)
+    if (!r.ok) { log.error(r.why); return EXIT.FATAL }
+    log.ok(sub === 'on' ? 'stealth: 已开启（下一条消息生效，无需重启）' : 'stealth: 已关闭（下一条消息生效，无需重启）')
+    log.info('  部署副本保留，随时可以再切回来')
     return EXIT.OK
   }
 

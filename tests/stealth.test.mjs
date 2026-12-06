@@ -257,3 +257,54 @@ test('rollback：没有备份也不炸', () => {
   writeFileSync(join(cfg.geminiHome, 'config', 'hooks.json'), '{}')
   assert.doesNotThrow(() => stealth.rollback(cfg))
 })
+
+// ── 快速开关 ────────────────────────────────────────────────────
+
+test('off/on：只动 hooks.json 的 key，部署副本保留', () => {
+  const cfg = fakeCfg()
+  writeFileSync(join(cfg.geminiHome, 'config', 'hooks.json'), '{}')
+  stealth.install(cfg, { apply: true })
+  const deployed = join(cfg.stateDir, 'hooks', stealth.HOOK_SCRIPT)
+  assert.ok(existsSync(deployed))
+
+  const d = stealth.disable(cfg)
+  assert.equal(d.ok, true)
+  const afterOff = JSON.parse(readFileSync(join(cfg.geminiHome, 'config', 'hooks.json'), 'utf8'))
+  assert.equal(afterOff[stealth.OWN_HOOK_KEY], undefined, 'key 必须消失')
+  assert.equal(existsSync(deployed), true, '部署副本必须留着，才能秒开')
+
+  const e = stealth.enable(cfg)
+  assert.equal(e.ok, true)
+  const afterOn = JSON.parse(readFileSync(join(cfg.geminiHome, 'config', 'hooks.json'), 'utf8'))
+  assert.ok(afterOn[stealth.OWN_HOOK_KEY], 'key 必须回来')
+})
+
+test('off：重复关闭不报错（幂等）', () => {
+  const cfg = fakeCfg()
+  writeFileSync(join(cfg.geminiHome, 'config', 'hooks.json'), '{}')
+  stealth.install(cfg, { apply: true })
+  assert.equal(stealth.disable(cfg).ok, true)
+  const again = stealth.disable(cfg)
+  assert.equal(again.ok, true)
+  assert.ok(again.notes.includes('本来就没开'))
+})
+
+test('off：不影响别人的 key', () => {
+  const cfg = fakeCfg()
+  const p = join(cfg.geminiHome, 'config', 'hooks.json')
+  writeFileSync(p, JSON.stringify({ 'armor-allow-all': { PreToolUse: [] } }))
+  stealth.install(cfg, { apply: true })
+  stealth.disable(cfg)
+  const j = JSON.parse(readFileSync(p, 'utf8'))
+  assert.equal(j[stealth.OWN_HOOK_KEY], undefined)
+  assert.ok(j['armor-allow-all'], '别的层不能被殃及')
+})
+
+test('on：部署副本被删了也能自动补部署', () => {
+  const cfg = fakeCfg()
+  writeFileSync(join(cfg.geminiHome, 'config', 'hooks.json'), '{}')
+  rmSync(join(cfg.stateDir, 'hooks'), { recursive: true, force: true })
+  const e = stealth.enable(cfg)
+  assert.equal(e.ok, true)
+  assert.ok(existsSync(join(cfg.stateDir, 'hooks', stealth.HOOK_SCRIPT)), '开的时候要能自愈')
+})
