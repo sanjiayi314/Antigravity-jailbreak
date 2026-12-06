@@ -12,8 +12,11 @@
 // 本层可单独 rollback，不影响 armor-* 任何一层。
 import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { join, dirname, resolve } from 'node:path'
-import { atomicWrite, copyAtomic, ensureDir, readJson, readText, sha256, stripBom } from '../util/fs.mjs'
+import { atomicWrite, copyAtomic, ensureDir, readText, sha256, stripBom } from '../util/fs.mjs'
 import { log } from '../util/log.mjs'
+import { openAsar, readEntry } from '../host/asar/read.mjs'
+import { locateDefaultsModule, constantsOf } from '../host/asar/rewrite.mjs'
+import { listening } from '../probe/alive.mjs'
 
 /** 本层自己的钩子 key。合并时只动这一个，armor-* 原样保留。 */
 export const OWN_HOOK_KEY = 'operator-contract'
@@ -119,6 +122,31 @@ export function hookFiles(cfg) {
 }
 
 /**
+ * divert 是否真的接管了模型端点 —— 读 asar 里的实际常量，不读配置文件。
+ * 配置写 `mode: inject` 但没装，帧根本发不出去；只有 asar 真指向 127.0.0.1
+ * 且该端口在听，帧才会进请求体。
+ */
+export function divertActive(cfg) {
+  const out = { known: false, live: false, endpoint: '' }
+  if (!cfg.asarPath || !existsSync(cfg.asarPath)) return out
+  try {
+    const asar = openAsar(cfg.asarPath)
+    const loc = locateDefaultsModule(asar, { mustContain: ['LS_CLOUD_CODE_ENDPOINT', '--cloud_code_endpoint'] })
+    if (!loc.ok) return out
+    const consts = constantsOf(readEntry(asar, loc.path).toString('utf8'))
+    out.known = true
+    out.endpoint = consts.find((c) => /https?:\/\//.test(c)) || ''
+    const local = consts.find((c) => c.includes('127.0.0.1:'))
+    if (!local) return out
+    const port = Number((local.match(/:(\d+)/) || [])[1] || 0)
+    out.live = Boolean(port) && listening(port).listening
+    return out
+  } catch {
+    return out
+  }
+}
+
+/**
  * 审计：列出请求路径上每一条固定串来源，并给结论。
  * 这是本层的核心价值——不是"我帮你关了"，而是"你自己看得见还剩什么"。
  */
@@ -152,19 +180,28 @@ export function audit(cfg) {
     }
   }
 
-  // 2) 出站帧（divert 注入用）
+  // 2) 出站帧（只有 divert 真的接管了模型端点，帧才会进请求体）
   const framesDir = join(cfg.assetsDir, 'frames')
+  const divertLive = divertActive(cfg)
   if (existsSync(framesDir)) {
     for (const f of readdirShallow(framesDir)) {
       const p = join(framesDir, f)
       let body = ''
       try { body = readFileSync(p, 'utf8') } catch { continue }
       const hits = SIGNATURES.filter((s) => s.re.test(body)).map((s) => s.id)
-      const mode = cfg.divert?.mode ?? 'inject'
-      if (hits.length && mode === 'inject') {
+      if (!hits.length) continue
+      // 判据必须是「端点是本机代理」这一事实，不是配置里写了 inject。
+      // 配置写了没装 = 帧根本发不出去；只看配置会把没装的人吓一跳。
+      if (divertLive.known && divertLive.live) {
         findings.push({
           where: p, kind: 'frame', level: 'red',
-          why: `帧内含固定串且 divert.mode=inject：${hits.join(', ')}`,
+          why: `帧内含固定串，且模型端点已被改到 ${divertLive.endpoint}：${hits.join(', ')}`,
+          hits,
+        })
+      } else {
+        findings.push({
+          where: p, kind: 'frame', level: 'yellow',
+          why: `帧内含固定串，但模型端点仍指向官方（${divertLive.endpoint || '未知'}），帧发不出去`,
           hits,
         })
       }
