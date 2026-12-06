@@ -51,6 +51,7 @@ async function main(argv) {
       case 'update': return (await import('../src/cli/update.mjs')).run(cfg, { flags, opts, rest })
       case 'app': return (await import('../src/cli/app.mjs')).run(cfg, { flags, opts, rest })
       case 'badge': return (await import('../src/cli/badge.mjs')).run(cfg, { flags, opts, rest })
+      case 'stealth': return (await import('../src/cli/stealth.mjs')).run(cfg, { flags, opts, rest })
       default:
         log.error('未知命令: ' + cmd); log.raw(USAGE); return EXIT.FATAL
     }

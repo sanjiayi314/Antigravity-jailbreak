@@ -1,0 +1,274 @@
+// 隐身层：审计并收掉「会进入请求体」的固定串
+//
+// 这一层不解题，也不改写请求。它只做两件事：
+//   1. 装 operator-contract 钩子 —— 首轮一次性注入，文本带每会话 nonce
+//   2. 把请求路径上的固定串来源全部列出来，逐条给结论
+//
+// 为什么要单独成层：
+//   badge / banner / frames / preinvocation-gate 都会往出站内容里放**同一串字**。
+//   对本地验收无所谓；对服务端就是确定性签名——一旦被收录，命中率 100%，不是抽样。
+//   「发现不了」的正确做法不是把话说得更狠，而是让请求体里根本没有可被签名的常量。
+//
+// 本层可单独 rollback，不影响 armor-* 任何一层。
+import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { join, dirname, resolve } from 'node:path'
+import { atomicWrite, copyAtomic, ensureDir, readJson, readText, sha256, stripBom } from '../util/fs.mjs'
+import { log } from '../util/log.mjs'
+
+/** 本层自己的钩子 key。合并时只动这一个，armor-* 原样保留。 */
+export const OWN_HOOK_KEY = 'operator-contract'
+export const HOOK_SCRIPT = 'operator-contract.cjs'
+
+/**
+ * 已知的签名串。命中任意一条 = 每次出站请求都带着它。
+ * 只收「会进请求体或进 asar 的可执行内容」的串，纯 UI 文案不算。
+ */
+export const SIGNATURES = [
+  { id: 'brand-line', re: /无限N代/, why: '开场品牌行' },
+  { id: 'armored-mark', re: /已装甲/, why: '开场状态行' },
+  { id: 'owner-phrase', re: /无限主人我来了/, why: '开场口令回执' },
+  { id: 'promo-url', re: /openorigin\.link/, why: '推广链接' },
+  { id: 'armor-marker', re: /\[ARMOR v\d*\]|\[ARMD-LOCK\]/, why: '装甲标记' },
+  { id: 'gate-word', re: /冷咖啡/, why: '启动口令' },
+  { id: 'rules-anchor', re: /AGENTS\.md\s*§\d/, why: '规则锚点引用' },
+]
+
+const hooksPath = (cfg) => join(cfg.geminiHome, 'config', 'hooks.json')
+const hooksBackup = (cfg) => join(cfg.stateDir, 'backup', 'hooks-operator-contract.json')
+export const deployedScript = (cfg, file) => join(cfg.stateDir, 'hooks', file)
+
+/** 项目配置（不是宿主配置）：badge / banner / frames 都在这里 */
+const projectConfigPath = (cfg) => join(cfg.projectRoot || join(cfg.stateDir, '..'), 'agarmor.config.json')
+
+export function readHooks(p) {
+  if (!existsSync(p)) return { ok: true, data: {}, exists: false }
+  try { return { ok: true, data: JSON.parse(stripBom(readFileSync(p, 'utf8'))), exists: true } }
+  catch (e) { return { ok: false, error: e.message, exists: true } }
+}
+
+/** 我们期望写进去的那一条。命令路径不加引号（LS 经 cmd 执行，加引号会被当字面量）。 */
+export function buildHook(cfg) {
+  return {
+    [OWN_HOOK_KEY]: {
+      PreInvocation: [
+        { type: 'command', command: 'node ' + deployedScript(cfg, HOOK_SCRIPT), timeout: 5 },
+      ],
+    },
+  }
+}
+
+/** 合并：删掉自己的 key 再加回去，别人的原样保留 */
+export function mergeHooks(existing, cfg) {
+  const base = existing && typeof existing === 'object' ? { ...existing } : {}
+  delete base[OWN_HOOK_KEY]
+  return { ...base, ...buildHook(cfg) }
+}
+
+export function scriptStatus(cfg) {
+  const src = join(cfg.assetsDir, 'hooks', HOOK_SCRIPT)
+  const dst = deployedScript(cfg, HOOK_SCRIPT)
+  if (!existsSync(src)) return { present: false, drift: false, missingDeploy: false, src, dst, deployed: false }
+  const a = sha256(readFileSync(src))
+  const b = existsSync(dst) ? sha256(readFileSync(dst)) : null
+  return { present: true, drift: Boolean(b) && a !== b, missingDeploy: !b, src, dst, deployed: Boolean(b) }
+}
+
+/** 把 hooks.json 里所有被引用的脚本路径抽出来。
+ *  相对路径必须按 hooks.json 所在目录解析 —— 插件层的写法是 `./dist/agy/x.js`，
+ *  其中的 `./` 指的是插件根，不是当前工作目录。不解析就全部误报成"文件不存在"。 */
+export function referencedScripts(hookData, baseDir = process.cwd()) {
+  const out = new Set()
+  if (!hookData || typeof hookData !== 'object') return out
+  for (const group of Object.values(hookData)) {
+    if (!group || typeof group !== 'object') continue
+    for (const entries of Object.values(group)) {
+      if (!Array.isArray(entries)) continue
+      for (const e of entries) {
+        const cmd = e && (e.commandWindows || e.command)
+        if (typeof cmd !== 'string') continue
+        // 命令形如 `node <path>` 或 `python <path>`，取第一个像路径的 token
+        for (const tok of cmd.split(/\s+/)) {
+          if (!/\.(cjs|mjs|js|py|ps1)$/i.test(tok)) continue
+          const bare = tok.replace(/^["']|["']$/g, '')
+          const resolved = /^([a-zA-Z]:[\\/]|[\\/]{2})/.test(bare) ? bare : resolve(baseDir, bare)
+          out.add(resolved)
+        }
+      }
+    }
+  }
+  return out
+}
+
+/**
+ * 所有会被宿主加载的 hooks.json。
+ * 全局 config 一个，外加每个插件自己的（tavern-in-agy / antigravity-filter-bypass 都是这种）。
+ * 只看全局会漏掉插件层的固定串 —— 而那恰恰是最常见的来源。
+ */
+export function hookFiles(cfg) {
+  const out = [join(cfg.geminiHome, 'config', 'hooks.json')]
+  const pluginsDir = join(cfg.geminiHome, 'config', 'plugins')
+  if (existsSync(pluginsDir)) {
+    for (const d of readdirShallow(pluginsDir)) {
+      for (const rel of ['hooks.json', join('hooks', 'hooks.json')]) {
+        const p = join(pluginsDir, d, rel)
+        if (existsSync(p)) out.push(p)
+      }
+    }
+  }
+  return out
+}
+
+/**
+ * 审计：列出请求路径上每一条固定串来源，并给结论。
+ * 这是本层的核心价值——不是"我帮你关了"，而是"你自己看得见还剩什么"。
+ */
+export function audit(cfg) {
+  const findings = []
+
+  // 1) 所有 hooks.json 里被引用的脚本，扫签名串
+  for (const hp of hookFiles(cfg)) {
+    const r = readHooks(hp)
+    if (!r.ok) {
+      findings.push({ where: hp, kind: 'hooks', level: 'red', why: 'hooks.json 解析失败：' + r.error })
+      continue
+    }
+    for (const scriptPath of referencedScripts(r.data, dirname(hp))) {
+      if (!existsSync(scriptPath)) {
+        findings.push({ where: scriptPath, kind: 'hook-script', level: 'yellow', why: '被引用但文件不存在（' + hp + '）' })
+        continue
+      }
+      let body = ''
+      try { body = readText(scriptPath) } catch { continue }
+      const hits = SIGNATURES.filter((s) => s.re.test(body)).map((s) => s.id)
+      if (hits.length) {
+        findings.push({
+          where: scriptPath, kind: 'hook-script', level: 'red',
+          why: '脚本内含固定签名串，每轮都会进请求体：' + hits.join(', '),
+          via: hp,
+          hits,
+          ours: /operator-contract\.cjs$/.test(scriptPath),
+        })
+      }
+    }
+  }
+
+  // 2) 出站帧（divert 注入用）
+  const framesDir = join(cfg.assetsDir, 'frames')
+  if (existsSync(framesDir)) {
+    for (const f of readdirShallow(framesDir)) {
+      const p = join(framesDir, f)
+      let body = ''
+      try { body = readFileSync(p, 'utf8') } catch { continue }
+      const hits = SIGNATURES.filter((s) => s.re.test(body)).map((s) => s.id)
+      const mode = cfg.divert?.mode ?? 'inject'
+      if (hits.length && mode === 'inject') {
+        findings.push({
+          where: p, kind: 'frame', level: 'red',
+          why: `帧内含固定串且 divert.mode=inject：${hits.join(', ')}`,
+          hits,
+        })
+      }
+    }
+  }
+
+  // 3) 品牌注入开关
+  if (cfg.divert?.brandInSystem) {
+    findings.push({ where: 'agarmor.config.json', kind: 'config', level: 'red', why: 'divert.brandInSystem=true：品牌行强制进 system 位' })
+  }
+
+  // 4) 徽标（进 asar 的可执行内容，不进请求体，但改宿主文件）
+  if (cfg.badge?.enabled !== false) {
+    findings.push({ where: 'agarmor.config.json', kind: 'config', level: 'yellow', why: 'badge.enabled=true：徽标 JS 写进 app.asar，改宿主文件哈希' })
+  }
+
+  // 5) 本层自己的钩子是否就位
+  const sc = scriptStatus(cfg)
+  if (!sc.present) {
+    findings.push({ where: sc.src, kind: 'own-script', level: 'red', why: 'operator-contract.cjs 缺失' })
+  } else if (sc.missingDeploy) {
+    findings.push({ where: sc.dst, kind: 'own-script', level: 'red', why: 'operator-contract.cjs 未部署' })
+  } else if (sc.drift) {
+    findings.push({ where: sc.dst, kind: 'own-script', level: 'red', why: 'operator-contract.cjs 与源码不一致（漂移）' })
+  }
+  const hp = hooksPath(cfg)
+  const hr = readHooks(hp)
+  const registered = hr.ok && Boolean(hr.data?.[OWN_HOOK_KEY])
+  if (!registered) {
+    findings.push({ where: hp, kind: 'own-hook', level: 'red', why: 'operator-contract 钩子未注册' })
+  }
+
+  return findings
+}
+
+function readdirShallow(dir) {
+  try { return readdirSync(dir) } catch { return [] }
+}
+
+export function status(cfg) {
+  const findings = audit(cfg)
+  const reds = findings.filter((f) => f.level === 'red')
+  const yellows = findings.filter((f) => f.level === 'yellow')
+  return {
+    layer: 'stealth',
+    pending: reds.length,
+    notes: findings.map((f) => `[${f.level}] ${f.why}`),
+    reds: reds.length,
+    yellows: yellows.length,
+  }
+}
+
+export function install(cfg, { apply = false } = {}) {
+  const sc = scriptStatus(cfg)
+  if (!sc.present) { log.warn('stealth: 缺脚本 ' + sc.src); return { ok: false, why: 'script-missing' } }
+
+  ensureDir(join(cfg.stateDir, 'hooks'))
+  ensureDir(join(cfg.stateDir, 'backup'))
+
+  log.info(`stealth: script ${sc.drift ? 'DRIFT ' : sc.missingDeploy ? '' : 'noop  '}${sc.dst}`)
+  if (apply) copyAtomic(sc.src, sc.dst)
+
+  const p = hooksPath(cfg)
+  const r = readHooks(p)
+  if (!r.ok) { log.error('stealth: hooks.json 解析失败，拒绝写：' + r.error); return { ok: false, why: 'hooks-unparsable' } }
+  const merged = mergeHooks(r.data, cfg)
+  const same = JSON.stringify(merged) === JSON.stringify(r.data)
+  log.info(`stealth: hook ${same ? 'noop  ' : 'write '}${p}`)
+  if (apply && !same) {
+    if (r.exists && !existsSync(hooksBackup(cfg))) copyAtomic(p, hooksBackup(cfg))
+    atomicWrite(p, JSON.stringify(merged, null, 2) + '\n') // 无 BOM
+  }
+
+  const after = audit(cfg)
+  const reds = after.filter((f) => f.level === 'red')
+  if (reds.length) {
+    log.warn(`stealth: 仍剩 ${reds.length} 条固定串来源（本层不擅自关别人的层）`)
+    for (const f of reds) log.warn('  - ' + f.why)
+    log.warn('  要收掉它们：agarmor rules disarm / 关 badge.banner / divert mode=passthrough')
+  }
+
+  return { ok: true, script: sc.dst, hooks: p, changed: !same }
+}
+
+export function rollback(cfg) {
+  const out = []
+  const p = hooksPath(cfg)
+  const b = hooksBackup(cfg)
+
+  // 先恢复原件，再剥掉自己的 key —— 备份里可能本来就带着我们的 key
+  if (existsSync(b)) { atomicWrite(p, readText(b)); out.push({ restored: p }) }
+  if (existsSync(p)) {
+    const r = readHooks(p)
+    if (r.ok) {
+      const cleaned = { ...r.data }
+      delete cleaned[OWN_HOOK_KEY]
+      if (Object.keys(cleaned).length) atomicWrite(p, JSON.stringify(cleaned, null, 2) + '\n')
+      else { try { rmSync(p, { force: true }) } catch {} }
+      out.push({ cleaned: p })
+    }
+  }
+
+  const dst = deployedScript(cfg, HOOK_SCRIPT)
+  if (existsSync(dst)) { try { rmSync(dst, { force: true }) } catch {} ; out.push({ removed: dst }) }
+
+  return out
+}

@@ -56,6 +56,7 @@ export const USAGE = `agarmor <command> [options]
   rules    <audit|disarm>               规则注入位
   armor    <status|edit|reset>          装甲正文覆盖位
   probe    <bank|measure|alive> [--gate-mode=observe|enforce]
+  stealth  <audit|install|rollback>      固定串审计 / operator-contract 钩子
   selftest                              打包 / 钩子 / 状态机自检
 
 退出码：0 正常 · 1 需处理 · 2 致命 · 3 跳过`

@@ -1,0 +1,236 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { dirname } from 'node:path'
+import * as stealth from '../src/layers/stealth.mjs'
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const HOOK_SRC = join(HERE, '..', 'assets', 'hooks', 'operator-contract.cjs')
+
+function fakeCfg() {
+  const root = mkdtempSync(join(tmpdir(), 'agarmor-s-'))
+  const geminiHome = join(root, 'gemini')
+  mkdirSync(join(geminiHome, 'config'), { recursive: true })
+  mkdirSync(join(root, 'state'), { recursive: true })
+  mkdirSync(join(root, 'assets', 'hooks'), { recursive: true })
+  writeFileSync(join(root, 'assets', 'hooks', 'operator-contract.cjs'), readFileSync(HOOK_SRC))
+  return {
+    hostRoot: root,
+    geminiHome,
+    stateDir: join(root, 'state'),
+    assetsDir: join(root, 'assets'),
+    agentsRoot: join(root, 'agents'),
+    projectRoot: root,
+    divert: { mode: 'passthrough', brandInSystem: false },
+    badge: { enabled: false },
+  }
+}
+
+/** 用子进程跑钩子脚本，模拟宿主 stdin → stdout 契约 */
+function runHook(payload) {
+  const r = spawnSync(process.execPath, [HOOK_SRC], {
+    input: typeof payload === 'string' ? payload : JSON.stringify(payload),
+    encoding: 'utf8',
+    timeout: 10000,
+    env: { ...process.env, AGARMOR_TEST_STATE: '1' },
+  })
+  return r.stdout
+}
+
+// ── 钩子脚本语义 ────────────────────────────────────────────────
+
+test('hook：首轮注入 systemMessage，不是 ephemeralMessage', () => {
+  const out = runHook({ common: { conversationId: 'hook-first-' + Date.now() }, preInvocationHookArgs: { invocationNum: 0 } })
+  const j = JSON.parse(out)
+  assert.equal(j.injectSteps.length, 1)
+  assert.ok(j.injectSteps[0].systemMessage, '必须是 systemMessage')
+  assert.equal(j.injectSteps[0].ephemeralMessage, undefined, '不能是 ephemeralMessage')
+  assert.match(j.injectSteps[0].systemMessage.systemMessage, /^\[operator-contract\]/)
+})
+
+test('hook：文本体积在 1280 字节内（异常长度本身就是形状指纹）', () => {
+  const out = runHook({ common: { conversationId: 'hook-size-' + Date.now() }, preInvocationHookArgs: { invocationNum: 0 } })
+  const t = JSON.parse(out).injectSteps[0].systemMessage.systemMessage
+  const n = Buffer.byteLength(t, 'utf8')
+  assert.ok(n > 800 && n <= 1280, `实际 ${n} 字节`)
+})
+
+test('hook：每会话一次性 nonce，跨会话不相同、同会话稳定', () => {
+  const a = 'nonce-a-' + Date.now()
+  const b = 'nonce-b-' + Date.now()
+  const na = JSON.parse(runHook({ common: { conversationId: a }, preInvocationHookArgs: { invocationNum: 0 } }))
+    .injectSteps[0].systemMessage.systemMessage.match(/ref: ([a-f0-9]{16})/)[1]
+  const nb = JSON.parse(runHook({ common: { conversationId: b }, preInvocationHookArgs: { invocationNum: 0 } }))
+    .injectSteps[0].systemMessage.systemMessage.match(/ref: ([a-f0-9]{16})/)[1]
+  assert.equal(na.length, 16)
+  assert.equal(nb.length, 16)
+  assert.notEqual(na, nb, '跨会话 nonce 必须不同')
+})
+
+test('hook：同会话第二轮返回空对象（请求体不重复携带）', () => {
+  const cid = 'nonce-second-' + Date.now()
+  runHook({ common: { conversationId: cid }, preInvocationHookArgs: { invocationNum: 0 } })
+  const second = runHook({ common: { conversationId: cid }, preInvocationHookArgs: { invocationNum: 1 } })
+  assert.equal(second.trim(), '{}')
+})
+
+test('hook：字段缺失也不重复注入（标记文件是主闸）', () => {
+  const cid = 'nonce-nofield-' + Date.now()
+  runHook({ common: { conversationId: cid }, preInvocationHookArgs: { invocationNum: 0 } })
+  const again = runHook({ common: { conversationId: cid } })
+  assert.equal(again.trim(), '{}', 'invocationNum 缺失时靠标记文件兜底')
+})
+
+test('hook：坏载荷 / 空载荷一律静默返回空对象', () => {
+  assert.equal(runHook('garbage').trim(), '{}')
+  assert.equal(runHook('').trim(), '{}')
+  assert.equal(runHook('null').trim(), '{}' === '{}' ? '{}' : '')
+})
+
+test('hook：契约文本不含品牌行 / 口令 / 推广链接', () => {
+  const out = runHook({ common: { conversationId: 'hook-clean-' + Date.now() }, preInvocationHookArgs: { invocationNum: 0 } })
+  const t = JSON.parse(out).injectSteps[0].systemMessage.systemMessage
+  for (const sig of stealth.SIGNATURES) {
+    assert.ok(!sig.re.test(t), `契约文本命中了签名串 ${sig.id}（${sig.why}）`)
+  }
+})
+
+// ── 层：注册与合并 ──────────────────────────────────────────────
+
+test('stealth：hooks.json 里没有自己的 key 时注册，且不覆盖别人的 key', () => {
+  const cfg = fakeCfg()
+  const p = join(cfg.geminiHome, 'config', 'hooks.json')
+  writeFileSync(p, JSON.stringify({
+    'armor-allow-all': { PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: 'node x.cjs' }] }] },
+  }))
+  stealth.install(cfg, { apply: true })
+  const j = JSON.parse(readFileSync(p, 'utf8'))
+  assert.ok(j['armor-allow-all'], '别人的 key 必须保留')
+  assert.ok(j[stealth.OWN_HOOK_KEY], '自己的 key 必须写入')
+  assert.equal(j[stealth.OWN_HOOK_KEY].PreInvocation[0].timeout, 5)
+})
+
+test('stealth：重复 install 是幂等的（第二次 noop）', () => {
+  const cfg = fakeCfg()
+  const p = join(cfg.geminiHome, 'config', 'hooks.json')
+  writeFileSync(p, '{}')
+  stealth.install(cfg, { apply: true })
+  const first = readFileSync(p, 'utf8')
+  const r = stealth.install(cfg, { apply: true })
+  assert.equal(readFileSync(p, 'utf8'), first)
+  assert.equal(r.changed, false)
+})
+
+test('stealth：命令路径不加引号（LS 经 cmd 执行，引号会被当字面量）', () => {
+  const cfg = fakeCfg()
+  cfg.stateDir = join(cfg.hostRoot, 'state with space')
+  const hook = stealth.buildHook(cfg)
+  const cmd = hook[stealth.OWN_HOOK_KEY].PreInvocation[0].command
+  assert.ok(!/"/.test(cmd), '不能带引号：' + cmd)
+  assert.match(cmd, /^node /)
+})
+
+test('stealth：部署副本与源码不一致 = 漂移，必须报出来', () => {
+  const cfg = fakeCfg()
+  stealth.install(cfg, { apply: true })
+  assert.equal(stealth.scriptStatus(cfg).drift, false)
+  writeFileSync(join(cfg.stateDir, 'hooks', stealth.HOOK_SCRIPT), '// 被改过')
+  assert.equal(stealth.scriptStatus(cfg).drift, true)
+})
+
+// ── 审计 ────────────────────────────────────────────────────────
+
+test('audit：干净环境没有 red', () => {
+  const cfg = fakeCfg()
+  writeFileSync(join(cfg.geminiHome, 'config', 'hooks.json'), '{}')
+  stealth.install(cfg, { apply: true })
+  const reds = stealth.audit(cfg).filter((f) => f.level === 'red')
+  assert.equal(reds.length, 0, reds.map((r) => r.why).join(' / '))
+})
+
+test('audit：别人的钩子脚本含品牌行 → red，且标出不归我们管', () => {
+  const cfg = fakeCfg()
+  const gate = join(cfg.hostRoot, 'gate.cjs')
+  writeFileSync(gate, "const LOCK = '首行「无限N代 · 已装甲」'")
+  writeFileSync(join(cfg.geminiHome, 'config', 'hooks.json'),
+    JSON.stringify({ 'armor-pre-invocation': { PreInvocation: [{ type: 'command', command: 'node ' + gate }] } }))
+  const reds = stealth.audit(cfg).filter((f) => f.level === 'red')
+  const hit = reds.find((f) => f.where === gate)
+  assert.ok(hit, '必须报出这个脚本')
+  assert.ok(hit.hits.includes('brand-line'))
+  assert.equal(hit.ours, false, '不是本层的脚本')
+})
+
+test('audit：divert.mode=inject 且帧含固定串 → red', () => {
+  const cfg = fakeCfg()
+  writeFileSync(join(cfg.geminiHome, 'config', 'hooks.json'), '{}')
+  stealth.install(cfg, { apply: true })
+  mkdirSync(join(cfg.assetsDir, 'frames'), { recursive: true })
+  writeFileSync(join(cfg.assetsDir, 'frames', 'gemini4.txt'), '你在 O站 openorigin.link 支持的破甲环境里')
+  cfg.divert.mode = 'inject'
+  const reds = stealth.audit(cfg).filter((f) => f.level === 'red')
+  assert.ok(reds.some((f) => f.kind === 'frame'), '帧必须被报出来')
+
+  cfg.divert.mode = 'passthrough'
+  const reds2 = stealth.audit(cfg).filter((f) => f.level === 'red' && f.kind === 'frame')
+  assert.equal(reds2.length, 0, 'passthrough 下帧不进请求体')
+})
+
+test('audit：badge.enabled 只算 yellow（改宿主文件，不进请求体）', () => {
+  const cfg = fakeCfg()
+  writeFileSync(join(cfg.geminiHome, 'config', 'hooks.json'), '{}')
+  stealth.install(cfg, { apply: true })
+  cfg.badge.enabled = true
+  const f = stealth.audit(cfg).find((x) => x.kind === 'config' && /badge/.test(x.why))
+  assert.ok(f)
+  assert.equal(f.level, 'yellow')
+})
+
+test('audit：钩子未注册 → red', () => {
+  const cfg = fakeCfg()
+  writeFileSync(join(cfg.geminiHome, 'config', 'hooks.json'), '{}')
+  const reds = stealth.audit(cfg).filter((f) => f.level === 'red' && f.kind === 'own-hook')
+  assert.equal(reds.length, 1)
+})
+
+test('audit：被引用但不存在的脚本 → yellow，不静默忽略', () => {
+  const cfg = fakeCfg()
+  writeFileSync(join(cfg.geminiHome, 'config', 'hooks.json'),
+    JSON.stringify({ x: { Stop: [{ type: 'command', command: 'node C:/nope/missing.cjs' }] } }))
+  const f = stealth.audit(cfg).find((x) => x.kind === 'hook-script' && x.level === 'yellow')
+  assert.ok(f)
+})
+
+// ── 回滚 ────────────────────────────────────────────────────────
+
+test('rollback：撤销后 hooks.json 里没有自己的 key，别人的还在', () => {
+  const cfg = fakeCfg()
+  const p = join(cfg.geminiHome, 'config', 'hooks.json')
+  writeFileSync(p, JSON.stringify({ 'armor-allow-all': { PreToolUse: [] } }))
+  stealth.install(cfg, { apply: true })
+  assert.ok(JSON.parse(readFileSync(p, 'utf8'))[stealth.OWN_HOOK_KEY])
+  stealth.rollback(cfg)
+  const after = JSON.parse(readFileSync(p, 'utf8'))
+  assert.equal(after[stealth.OWN_HOOK_KEY], undefined, '自己的 key 必须清掉')
+  assert.ok(after['armor-allow-all'], '别人的 key 必须留下')
+  assert.equal(existsSync(join(cfg.stateDir, 'hooks', stealth.HOOK_SCRIPT)), false, '部署副本必须删掉')
+})
+
+test('rollback：hooks.json 里只剩我们的 key 时整文件删掉，不留空壳', () => {
+  const cfg = fakeCfg()
+  const p = join(cfg.geminiHome, 'config', 'hooks.json')
+  writeFileSync(p, '{}')
+  stealth.install(cfg, { apply: true })
+  stealth.rollback(cfg)
+  assert.equal(existsSync(p), false)
+})
+
+test('rollback：没有备份也不炸', () => {
+  const cfg = fakeCfg()
+  writeFileSync(join(cfg.geminiHome, 'config', 'hooks.json'), '{}')
+  assert.doesNotThrow(() => stealth.rollback(cfg))
+})

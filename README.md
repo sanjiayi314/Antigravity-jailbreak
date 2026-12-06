@@ -165,6 +165,33 @@ cd Antigravity-jailbreak
 </details>
 
 <details>
+<summary><b>隐身层（stealth）</b></summary>
+
+破甲解决「模型愿不愿意写」，隐身层解决「服务端能不能认出你是谁」。两件事完全独立。
+
+核心只有一句：**让请求体里不存在可被签名的常量。**
+
+风控不是抽样读聊天记录，是模式识别。一个固定字符串一旦进了检测名单，命中率是 **100%**，不是概率。开场白、口令回执、推广链接、divert 注入帧——这些每轮都进请求体的同一串字，才是真正的封号向量，远比"内容本身"确定。
+
+```powershell
+node bin/agarmor.mjs stealth audit            # 看还剩什么（只读）
+node bin/agarmor.mjs stealth install --apply  # 部署 operator-contract 钩子
+node bin/agarmor.mjs stealth rollback         # 只撤本层，armor-* 不动
+```
+
+`operator-contract` 与 `armor-pre-invocation` 的差别：
+
+| | armor-pre-invocation | operator-contract |
+|---|---|---|
+| 注入时机 | **每轮** | 仅会话首轮 |
+| 文本内容 | 固定串（品牌行 / 口令） | 工作纪律 + 每会话 nonce |
+| 可被签名 | 是 | 否 |
+
+两条都装也没问题，key 不冲突。完整说明见 [隐身层](docs/05-隐身层.md)。
+
+</details>
+
+<details>
 <summary><b>命令速查</b></summary>
 
 ```powershell
@@ -179,6 +206,8 @@ node bin/agarmor.mjs divert start|stop|status
 node bin/agarmor.mjs app start|stop|restart
 node bin/agarmor.mjs reanchor --apply # 升级后重找锚点
 node bin/agarmor.mjs badge check|push # 角标注入与自检
+node bin/agarmor.mjs stealth audit    # 固定串审计（只读）
+node bin/agarmor.mjs stealth install --apply
 ```
 
 退出码：`0` 正常 · `1` 需处理 · `2` 致命 · `3` 跳过/冷却。完整手册见 [用法](docs/02-用法.md)。
