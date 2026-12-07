@@ -7,7 +7,8 @@
     "brandInSystem": false,
     "normalizeFiction": false,
     "escalate": false,
-    "maxAttempts": 1
+    "maxAttempts": 1,
+    "capture": false
   },
   "badge": {
     "enabled": false

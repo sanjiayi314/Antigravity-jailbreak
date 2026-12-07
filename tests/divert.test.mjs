@@ -240,3 +240,28 @@ test('健康检查与 404 上游错误透传', async () => {
   assert.equal(b.status, 502)
   await d.close()
 })
+
+test('capture：默认不落盘，开了才写', async () => {
+  const { mkdtempSync, existsSync, readdirSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+
+  const dir = mkdtempSync(join(tmpdir(), 'agarmor-cap-'))
+  const raw = Buffer.from(JSON.stringify({ request: { contents: [{ role: 'user', parts: [{ text: 'x' }] }] } }))
+
+  // 默认关
+  shapeBody(raw, [], 0, { stateDir: dir, divert: {} }, null, 3)
+  assert.equal(existsSync(join(dir, 'capture')), false, '默认不该建 capture 目录')
+
+  // 开了才写
+  shapeBody(raw, [], 0, { stateDir: dir, divert: { capture: true } }, null, 3)
+  const files = readdirSync(join(dir, 'capture'))
+  assert.equal(files.length, 2, '一次调用写 raw + shaped 两份')
+
+  // 同一个时间戳，配得上对
+  const t1 = files.find((f) => f.startsWith('raw-')).slice(4, -5)
+  const t2 = files.find((f) => f.startsWith('shaped-')).slice(7, -5)
+  assert.equal(t1, t2, 'raw 与 shaped 必须同戳')
+
+  rmSync(dir, { recursive: true, force: true })
+})

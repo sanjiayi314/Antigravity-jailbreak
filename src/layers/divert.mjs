@@ -286,7 +286,22 @@ export function shapeBody(raw, sources, attempt, cfg = {}, onStat = null, maxAtt
   // 抬温度：拒绝是吸引子，同参数重抽会回到同一个拒绝
   const gc = req.generationConfig || (req.generationConfig = {})
   if (attempt > 0) gc.temperature = Math.min(1, (gc.temperature ?? 0.7) + 0.15 * attempt)
-  return Buffer.from(JSON.stringify(body))
+  const out = Buffer.from(JSON.stringify(body))
+  // 抓一次落盘：verify 一次自己的整形成果，比读日志可靠。
+  // 开关：agarmor.config.json -> "divert": { "capture": true }
+  //
+  // 注意：抓的是完整请求体，含对话原文。默认关，只在排障时开。
+  // raw 与 shaped 用同一个时间戳，否则两次 Date.now() 可能跨毫秒，配不上对。
+  if (cfg.divert?.capture) {
+    try {
+      const dir = cfg.captureDir || join(cfg.stateDir, 'capture')
+      mkdirSync(dir, { recursive: true })
+      const stamp = Date.now()
+      writeFileSync(join(dir, `shaped-${stamp}.json`), JSON.stringify(body))
+      writeFileSync(join(dir, `raw-${stamp}.json`), raw.toString('utf8'))
+    } catch { /* 抓不到就抓不到，不影响转发 */ }
+  }
+  return out
 }
 
 const REFRAME = [
