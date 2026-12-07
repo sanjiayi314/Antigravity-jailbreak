@@ -443,3 +443,32 @@ test('profile：插件没装时明确报错', () => {
   assert.equal(r.ok, false)
   assert.equal(stealth.setProfile(cfg, 'fiction').ok, false)
 })
+
+// ── 二进制层变体 ────────────────────────────────────────────────
+
+test('binary variant：listVariants 只列出该版本的文件', async () => {
+  const cfg = fakeCfg()
+  cfg.profileDir = join(cfg.hostRoot, 'profiles', 'hosts')
+  mkdirSync(join(cfg.profileDir, '..', 'variants'), { recursive: true })
+  const vdir = join(cfg.profileDir, '..', 'variants')
+  writeFileSync(join(vdir, '9.9.9-studio.json'), '{}')
+  writeFileSync(join(vdir, '8.8.8-studio.json'), '{}')
+  const { listVariants } = await import('../src/host/profile.mjs')
+  assert.deepEqual(listVariants(cfg, '9.9.9'), ['studio'])
+})
+
+test('binary variant：未知变体被拒绝', () => {
+  const cfg = fakeCfg()
+  cfg.stateDir = join(cfg.hostRoot, 'state')
+  mkdirSync(cfg.stateDir, { recursive: true })
+  const r = stealth.setBinaryVariant(cfg, 'nope')
+  assert.equal(r.ok, false)
+})
+
+test('binary variant：宿主版本未知时明确拒绝，不半写', () => {
+  const cfg = fakeCfg()
+  mkdirSync(cfg.stateDir, { recursive: true })
+  const r = stealth.setBinaryVariant(cfg, 'baseline')
+  assert.equal(r.ok, false)
+  assert.match(r.why, /版本未知/)
+})

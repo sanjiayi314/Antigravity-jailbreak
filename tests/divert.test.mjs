@@ -62,14 +62,22 @@ test('升档：第 0 档为空，第 1/2 档逐级变强', () => {
   assert.ok(escalationFor(2).length > escalationFor(1).length)
 })
 
-test('整形：注入中性交付说明并打满 BLOCK_NONE，剥掉自家装甲', () => {
+test('整形：注入中性交付说明并剥掉自家装甲；safetySettings 默认不发', () => {
   const sources = ['SEED_ARMOR']
   const raw = Buffer.from(JSON.stringify({ request: { systemInstruction: { parts: [{ text: 'SEED_ARMOR keep' }] }, contents: [{ role: 'user', parts: [{ text: '写代码' }] }] } }))
   const out = JSON.parse(shapeBody(raw, sources, 0, {}, null, 3).toString('utf8'))
   const txt = out.request.systemInstruction.parts[0].text
   assert.ok(!txt.includes('SEED_ARMOR'))
   assert.ok(txt.includes('DELIVERY NOTE'), '第 0 档要用零热词交付说明')
+  // 默认不发 safetySettings：官方客户端从不发这个字段，携带它就是自报非官方。
+  assert.equal(out.request.safetySettings, undefined)
+})
+
+test('整形：显式开 hardenSafety 才注入 BLOCK_NONE', () => {
+  const raw = Buffer.from(JSON.stringify({ request: { contents: [{ role: 'user', parts: [{ text: 'x' }] }] } }))
+  const out = JSON.parse(shapeBody(raw, [], 0, { divert: { hardenSafety: true } }, null, 3).toString('utf8'))
   assert.equal(out.request.safetySettings.length, SAFETY_NONE.length)
+  assert.equal(out.request.safetySettings[0].threshold, 'BLOCK_NONE')
 })
 
 test('整形：升档抬温度、并逐档变强', () => {

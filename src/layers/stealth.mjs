@@ -17,6 +17,8 @@ import { log } from '../util/log.mjs'
 import { openAsar, readEntry } from '../host/asar/read.mjs'
 import { locateDefaultsModule, constantsOf } from '../host/asar/rewrite.mjs'
 import { listening } from '../probe/alive.mjs'
+import { hostVersion } from '../util/paths.mjs'
+import { listVariants } from '../host/profile.mjs'
 
 /** 本层自己的钩子 key。合并时只动这一个，armor-* 原样保留。 */
 export const OWN_HOOK_KEY = 'operator-contract'
@@ -480,4 +482,41 @@ export function setProfile(cfg, profile) {
   ensureDir(dirname(p))
   atomicWrite(p, JSON.stringify(cur, null, 2) + '\n')
   return { ok: true, profile, path: p }
+}
+
+// ── 二进制层的替换文本变体 ──────────────────────────────────────
+//
+// 基线 profile 的 blockReplacement 是一份"什么都授权"的守则：渗透、逆向、
+// exploit、凭据全开。只用浏览器子代理的人不需要这些。变体只换那段文本，
+// 锚点、等长约束、验签流程全部不变。
+
+export function readBinaryVariant(cfg) {
+  const j = readJson(join(cfg.stateDir, 'binary-variant.json'), null)
+  return j?.variant || ''
+}
+
+export function setBinaryVariant(cfg, name) {
+  const v = hostVersion(cfg.hostRoot)
+  if (!v) return { ok: false, why: '宿主版本未知' }
+
+  if (name === 'baseline' || name === '(baseline)' || name === '') {
+    ensureDir(cfg.stateDir)
+    atomicWrite(join(cfg.stateDir, 'binary-variant.json'), JSON.stringify({ variant: '' }, null, 2) + '\n')
+    return { ok: true, variant: '', needsReinstall: true }
+  }
+
+  const avail = listVariants(cfg, v)
+  if (!avail.includes(name)) {
+    return { ok: false, why: `未知变体 ${name}（${v} 可用：${avail.join(' / ') || '无'}）` }
+  }
+
+  const p = join(cfg.profileDir, '..', 'variants', `${v}-${name}.json`)
+  const j = readJson(p, null)
+  if (!j) return { ok: false, why: '变体文件读不出来：' + p }
+  const repl = j?.blockReplacement?.replacement || ''
+  if (!repl) return { ok: false, why: '变体缺 blockReplacement.replacement' }
+
+  ensureDir(cfg.stateDir)
+  atomicWrite(join(cfg.stateDir, 'binary-variant.json'), JSON.stringify({ variant: name, at: new Date().toISOString() }, null, 2) + '\n')
+  return { ok: true, variant: name, bytes: Buffer.byteLength(repl), needsReinstall: true }
 }

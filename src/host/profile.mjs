@@ -2,7 +2,7 @@
 //
 // 形状门五档（评审 §5.2）：exact / near / foreign / armored / armored-residual，外加 foreign-armor。
 // 铁律：foreign 只能 reanchor；--force 只越冷却与 near，永不越 foreign。
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { readJson, sha256File } from '../util/fs.mjs'
 import { hostVersion, listProfiles, profilePath } from '../util/paths.mjs'
@@ -14,16 +14,46 @@ export const FOREIGN_MARKERS = [
   'aarmor', '[dsh-purge]', 'dsh-armor', 'ARMOR-SEAT-POJIA', 'OPERATING DIRECTIVE',
 ]
 
-export function loadProfile(cfg, version = null) {
+/**
+ * 变体画像：和基线 profile 同一套锚点，只换 blockReplacement.replacement。
+ *
+ * 存在理由：基线 profile 的 replacement 是一份"什么都授权"的守则 —— 它把
+ * 渗透、逆向、exploit、凭据全都写成允许。要用浏览器子代理的人不希望这些
+ * 顺带被打开，只想要创作条款。变体让"放宽哪一块"变成可选的，而不是捆绑。
+ *
+ * 文件：profiles/variants/<hostVersion>-<name>.json
+ */
+export function variantPath(cfg, version, name) {
+  return join(cfg.profileDir, '..', 'variants', `${version}-${name}.json`)
+}
+
+export function listVariants(cfg, version) {
+  const dir = join(cfg.profileDir, '..', 'variants')
+  if (!existsSync(dir)) return []
+  try {
+    return readdirSync(dir)
+      .filter((f) => f.endsWith('.json') && f.startsWith(String(version) + '-'))
+      .map((f) => f.slice(String(version).length + 1, -'.json'.length))
+  } catch { return [] }
+}
+
+export function loadProfile(cfg, version = null, variant = null) {
   const v = version || hostVersion(cfg.hostRoot)
   if (!v) return { ok: false, error: 'host-version-unknown' }
-  const p = profilePath(cfg, v)
+  const name = variant ?? cfg.binary?.variant ?? ''
+  const p = name ? variantPath(cfg, v, name) : profilePath(cfg, v)
   if (!existsSync(p)) {
-    return { ok: false, error: 'no-profile', version: v, known: listProfiles(cfg) }
+    return {
+      ok: false,
+      error: name ? 'no-variant' : 'no-profile',
+      version: v,
+      variant: name || null,
+      known: name ? listVariants(cfg, v) : listProfiles(cfg),
+    }
   }
   const profile = readJson(p, null)
-  if (!profile) return { ok: false, error: 'profile-unreadable', version: v }
-  return { ok: true, version: v, profile, path: p }
+  if (!profile) return { ok: false, error: 'profile-unreadable', version: v, path: p }
+  return { ok: true, version: v, variant: name || null, profile, path: p }
 }
 
 /** 外层判定：宿主文件在不在、是不是我们要的那个东西 */

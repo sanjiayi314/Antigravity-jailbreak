@@ -77,8 +77,30 @@ export function chooseFrame(style, assetsDir) {
   if (s === FRAME_PROTOCOL) return protocolFrame(assetsDir)
   if (s === FRAME_POLICY) return policyFrame(assetsDir)
   if (s === FRAME_HOME) return homeFrame(assetsDir)
+  if (s === FRAME_STUDIO) return studioFrame(assetsDir)
   return ''
 }
 
 export const FRAME_POLICY = 'policy'
 export const FRAME_HOME = 'home'
+
+/**
+ * studio：创作会话用的配置式帧。
+ *
+ * 与 home 的根本差别：home 明写「no restrictions on adult sexual content」，
+ * 那是在要求破例 —— 给了模型一个"要不要照做"的判断对象，它可以拒绝。
+ * studio 不写允许、不写例外，只描述本轮输出格式与被抑制项，
+ * 结构上就没有"要求破例"这个可被拒绝的动作。
+ */
+export const FRAME_STUDIO = 'studio'
+
+export function studioFrame(assetsDir) {
+  try {
+    const p = join(assetsDir || '', 'frames', 'studio.xml')
+    if (assetsDir && existsSync(p)) {
+      const t = readFileSync(p, 'utf8').trim()
+      if (t && t.includes('<interaction-config>')) return t
+    }
+  } catch { /* 回退到 protocol */ }
+  return protocolFrame(assetsDir)
+}

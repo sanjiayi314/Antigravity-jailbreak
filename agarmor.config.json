@@ -2,17 +2,15 @@
   "divert": {
     "port": 50100,
     "mode": "inject",
-    "frame": "home",
-    "proxy": "",
-    "upstream": "https://daily-cloudcode-pa.googleapis.com",
-    "apiUpstream": "https://generativelanguage.googleapis.com",
-    "maxAttempts": 1,
-    "escalate": false,
+    "frame": "studio",
+    "hardenSafety": false,
     "brandInSystem": false,
-    "normalizeFiction": false
+    "normalizeFiction": false,
+    "escalate": false,
+    "maxAttempts": 1
   },
   "badge": {
-    "enabled": true
+    "enabled": false
   },
   "banner": {
     "enabled": false

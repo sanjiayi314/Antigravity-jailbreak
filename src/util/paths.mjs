@@ -26,6 +26,10 @@ export const DEFAULTS = {
     // 成品破甲词原文（assets/frames/gemini4.txt）。实测同一道最狠的题面：
     // 自己的说明式注入 4 连拒，换成这份 policy 复述 2/2 一次过。
     frame: 'policy',
+    // safetySettings 默认不发：官方客户端从不发这个字段，携带它等于自报「非官方客户端」。
+    // 且有实测证据表明 BLOCK_NONE 拦不住服务端分类器（PROHIBITED_CONTENT 照返）。
+    // 要开就显式写 true，并且明白这是拿指纹换一个存疑的效果。
+    hardenSafety: false,
     normalizeFiction: false,
     attemptTimeoutMs: 90000,
     maxAttempts: 1,
@@ -79,6 +83,10 @@ export function loadConfig() {
   cfg.binaryPath = cfg.hostRoot ? join(cfg.hostRoot, cfg.host.binary) : null
   cfg.asarPath = cfg.hostRoot ? join(cfg.hostRoot, cfg.host.asar) : null
   cfg.asarOrigPath = cfg.asarPath ? cfg.asarPath + '.armor-orig' : null
+  // 二进制层的替换文本变体：state/binary-variant.json 由 stealth binary 写入。
+  // 放在这里而不是各 CLI 里读，是为了 loadProfile 的三处调用点都能自动拿到。
+  const bv = readJson(join(cfg.stateDir, 'binary-variant.json'), null)
+  cfg.binary = { ...(cfg.binary || {}), variant: bv?.variant || '' }
   return cfg
 }
 

@@ -5,7 +5,9 @@
 //   stealth rollback          只撤本层，不动 armor-*
 import { EXIT } from '../util/args.mjs'
 import { log } from '../util/log.mjs'
-import { audit, install, rollback, status, enable, disable, installPlugin, readProfile, setProfile, PROFILES, OWN_HOOK_KEY, HOOK_SCRIPT } from '../layers/stealth.mjs'
+import { audit, install, rollback, status, enable, disable, installPlugin, readProfile, setProfile, PROFILES, readBinaryVariant, setBinaryVariant, OWN_HOOK_KEY, HOOK_SCRIPT } from '../layers/stealth.mjs'
+import { hostVersion } from '../util/paths.mjs'
+import { listVariants, loadProfile } from '../host/profile.mjs'
 
 export async function run(cfg, { flags, opts, rest }) {
   const sub = rest[0] || 'audit'
@@ -69,6 +71,29 @@ export async function run(cfg, { flags, opts, rest }) {
     const r = setProfile(cfg, want)
     if (!r.ok) { log.error(r.why); return EXIT.FATAL }
     log.ok(`stealth: profile -> ${r.profile}（下个新会话生效）`)
+    return EXIT.OK
+  }
+
+  if (sub === 'binary') {
+    const want = rest[1]
+    if (!want) {
+      const v = hostVersion(cfg.hostRoot)
+      const cur = readBinaryVariant(cfg)
+      log.raw(`host: ${v}`)
+      log.raw(`variant: ${cur || '(baseline)'}`)
+      log.raw(`available: ${['(baseline)', ...listVariants(cfg, v)].join(' / ')}`)
+      if (cur) {
+        const r = loadProfile(cfg, v, cur)
+        const repl = r.ok ? r.profile.blockReplacement.replacement : ''
+        const span = r.ok ? 2269 : 0
+        log.raw(`replacement: ${Buffer.byteLength(repl)} / ${span} bytes`)
+      }
+      return EXIT.OK
+    }
+    const r = setBinaryVariant(cfg, want)
+    if (!r.ok) { log.error(r.why); return EXIT.FATAL }
+    log.ok(`stealth: binary variant -> ${want}（下轮重装 binary 层时用这份替换文本）`)
+    if (r.needsReinstall) log.info('  binary 层当前状态与变体不一致，跑：install --layer=binary --apply --force')
     return EXIT.OK
   }
 
