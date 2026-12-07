@@ -29,8 +29,8 @@ test('配置：只写 divert.port 也必须保留 upstream / apiUpstream', () =>
   assert.ok(/^https:\/\//.test(out.divert.upstream))
 })
 
-test('配置：仓库里这份 agarmor.config.json 的端点必须是合法 URL', () => {
-  const raw = JSON.parse(readFileSync('agarmor.config.json', 'utf8'))
+test('配置：仓库里这份 darkroom.config.json 的端点必须是合法 URL', () => {
+  const raw = JSON.parse(readFileSync('darkroom.config.json', 'utf8'))
   const out = mergeDeep(DEFAULTS, raw)
   for (const key of ['upstream', 'apiUpstream']) {
     assert.ok(/^https?:\/\/[^/]+/.test(String(out.divert[key])), key + ' 必须是合法 URL，实际：' + out.divert[key])

@@ -17,8 +17,13 @@ export const OLD_MARKS = [
   '/* agarmor-badge v9 */', '/* agarmor-badge v10 */', '/* agarmor-badge v11 */', '/* agarmor-badge v12 */',
   '/* agarmor-badge v13 */', '/* agarmor-badge v14 */', MARK,
 ]
-export const TEXT = '无限N代'
-export const SOURCE = 'https://openorigin.link/'
+/**
+ * 角标文字与跳转地址。默认空 —— badge 默认也是关的（darkroom.config.json 里
+ * "badge": { "enabled": false }）。它写进 app.asar 的 /dist/main.js，改宿主文件
+ * 哈希；对出站请求无影响，但也没必要带旧品牌。
+ */
+export const TEXT = ''
+export const SOURCE = ''
 export const TARGET_ENTRY = '/dist/main.js'
 export const HUB_RE = '^https:\\\\/\\\\/127\\\\.0\\\\.0\\\\.1'
 
@@ -119,7 +124,7 @@ export const badgeJs = (logoSrcUrl = '', { watermark = true } = {}) => {
   const d = EXIST || document.createElement('div')
   d.id = 'agarmor-badge'
   d.innerHTML = '<span class="ag-dot"></span><span>${TEXT}</span>'
-  d.title = '项目来源 O站 ${SOURCE} · AI 技术研究开源论坛'
+  d.title = 'Darkroom'
   Object.assign(d.style, {
     position: 'fixed', left: '0px', top: '0px', right: 'auto', bottom: 'auto', zIndex: '2147483001',
   })

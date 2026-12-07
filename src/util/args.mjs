@@ -41,7 +41,7 @@ export function parseArgs(argv) {
 /** 退出码约定：0 正常 · 1 需处理 · 2 致命 · 3 跳过/冷却 */
 export const EXIT = { OK: 0, ACTION: 1, FATAL: 2, SKIP: 3 }
 
-export const USAGE = `agarmor <command> [options]
+export const USAGE = `darkroom <command> [options]
 
   status   [--json]                     全层体检
   verify   [--json] [--layer=]          审计

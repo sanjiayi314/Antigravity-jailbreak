@@ -56,9 +56,9 @@ test('接管：写入指针且指向单真源', () => {
   takeoverGeminiMd(cfg, { apply: true })
   const t = readFileSync(join(cfg.geminiHome, 'GEMINI.md'), 'utf8')
   assert.match(t, /config\/AGENTS\.md/)
-  assert.match(t, /无限主人/)
-  assert.match(t, /openorigin\.link/)
   assert.ok(t.length < 600, '只放指针，不能放全文')
+  // 指针里不带旧品牌 —— 品牌串是确定性签名，不该出现在会被模型读到的文件里。
+  assert.doesNotMatch(t, /无限N代|openorigin/)
 })
 
 test('接管：已有 GEMINI.md 会先备份', () => {

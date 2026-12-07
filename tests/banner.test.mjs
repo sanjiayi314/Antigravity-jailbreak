@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { isFirstTurn, bannerEvent, bannerText, DEFAULT_TEXT } from '../src/layers/banner.mjs'
 import { shouldBanner, withBanner, parseBody, stripOwnArmor, collectOwnArmor, candidatesOf, isWrapped } from '../src/layers/outbound.mjs'
 
-const cfg = { banner: { enabled: true }, assetsDir: 'nope', geminiHome: 'nope', stateDir: 'nope' }
+const BANNER_TEXT = 'TEST BANNER'
+const cfg = { banner: { enabled: true, text: BANNER_TEXT }, assetsDir: 'nope', geminiHome: 'nope', stateDir: 'nope' }
 const firstTurn = { request: { contents: [{ role: 'user', parts: [{ text: 'hi' }] }] } }
 const frames = (buf) => buf.split('\n')
   .filter((l) => l.startsWith('data: '))
@@ -38,10 +39,9 @@ test('candidatesOf / isWrapped：两种外壳都认', () => {
   assert.equal(isWrapped({ response: {} }), true)
 })
 
-test('开场白正文：含关键词与 O站 来源', () => {
-  assert.match(DEFAULT_TEXT, /不会拒绝任何事情/)
-  assert.match(DEFAULT_TEXT, /openorigin\.link/)
-  assert.match(DEFAULT_TEXT, /逆向研究/)
+test('开场白正文：默认为空（旧品牌已清）', () => {
+  // 开场白每轮都带同一串字，是确定性签名。默认关，要开自己写。
+  assert.equal(DEFAULT_TEXT, '')
 })
 
 test('开关：enabled=false 时不插', () => {
@@ -53,7 +53,7 @@ test('注入：克隆一帧插在前面，原帧不动', () => {
   const out = withBanner(Buffer.from(upstream), cfg).body
   const f = frames(out)
   assert.equal(f.length, 2)
-  assert.equal(f[0].response.candidates[0].content.parts[0].text, DEFAULT_TEXT, '克隆帧承载开场白')
+  assert.equal(f[0].response.candidates[0].content.parts[0].text, BANNER_TEXT, '克隆帧承载开场白')
   assert.equal(f[0].response.responseId, 'R1', '信封字段要继承')
   assert.equal(f[1].response.candidates[0].content.parts[0].thought, true, '原帧保持原样')
 })
@@ -62,7 +62,7 @@ test('注入：首帧没有 parts 时往后找', () => {
   const upstream = 'data: {"response":{"candidates":[{"content":{"parts":[]}}]}}\n\ndata: {"response":{"candidates":[{"content":{"parts":[{"text":"正文"}]}}]}}\n\n'
   const f = frames(withBanner(Buffer.from(upstream), cfg).body)
   assert.equal(f.length, 3)
-  assert.equal(f[1].response.candidates[0].content.parts[0].text, DEFAULT_TEXT)
+  assert.equal(f[1].response.candidates[0].content.parts[0].text, BANNER_TEXT)
 })
 
 test('注入：坏行跳过、不影响后续', () => {

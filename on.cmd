@@ -7,7 +7,7 @@ set SCRIPT=%~dp0state\hooks\operator-contract.cjs
 if not exist "%SCRIPT%" (
   echo [!] operator-contract.cjs not deployed at:
   echo     %SCRIPT%
-  echo     Run: node bin\agarmor.mjs stealth install --apply
+  echo     Run: node bin\darkroom.mjs stealth install --apply
   exit /b 1
 )
 

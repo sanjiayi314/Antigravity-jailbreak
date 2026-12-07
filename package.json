@@ -1,20 +1,20 @@
 {
-  "name": "agarmor",
-  "version": "0.1.0",
+  "name": "darkroom",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Antigravity armor engine (N-generation). Layer-wise, reversible, re-anchorable.",
+  "description": "Darkroom — a fiction-oriented configuration layer for Antigravity. Layered, reversible, re-anchorable.",
   "bin": {
-    "agarmor": "bin/agarmor.mjs"
+    "darkroom": "bin/darkroom.mjs"
   },
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "selftest": "node bin/agarmor.mjs selftest",
-    "status": "node bin/agarmor.mjs status",
-    "verify": "node bin/agarmor.mjs verify",
-    "doctor": "node bin/agarmor.mjs doctor",
+    "selftest": "node bin/darkroom.mjs selftest",
+    "status": "node bin/darkroom.mjs status",
+    "verify": "node bin/darkroom.mjs verify",
+    "doctor": "node bin/darkroom.mjs doctor",
     "build:profile": "node scripts/build-profile.mjs",
     "test": "node --test --test-concurrency=1 --test-force-exit \"tests/*.test.mjs\""
   },

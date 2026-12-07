@@ -21,7 +21,7 @@
 也可以用命令一键装：
 
 ```powershell
-node bin/agarmor.mjs stealth plugin --apply
+node bin/darkroom.mjs stealth plugin --apply
 ```
 
 ## 用

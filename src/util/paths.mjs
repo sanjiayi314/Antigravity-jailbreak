@@ -61,7 +61,12 @@ export function mergeDeep(base, over) {
 }
 
 export function loadConfig() {
-  const user = readJson(join(ROOT, 'agarmor.config.json'), {}) || {}
+  // 兼容改名：darkroom.config.json 优先，旧的 agarmor.config.json 仍然认，
+  // 免得已经配好的人升级后配置被静默忽略。
+  const cfgPath = ['darkroom.config.json', 'agarmor.config.json']
+    .map((f) => join(ROOT, f))
+    .find((p) => existsSync(p))
+  const user = cfgPath ? (readJson(cfgPath, {}) || {}) : {}
   const cfg = mergeDeep(DEFAULTS, user)
   // 端点绝不能是空的：配置写错就退回官方地址，宁可少改道也不要丢登录
   const d = cfg.divert || (cfg.divert = {})

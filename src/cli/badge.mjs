@@ -1,7 +1,7 @@
 // badge：查/当场推角标。push 走 CDP，只用于"现在就想看到"，正本仍在 asar 里
 import { EXIT } from '../util/args.mjs'
 import { log } from '../util/log.mjs'
-import { BADGE_JS, badgeJsFor, MARK } from '../layers/badge.mjs'
+import { BADGE_JS, badgeJsFor, MARK, TEXT as BADGE_TEXT } from '../layers/badge.mjs'
 import { openAsar, readEntry } from '../host/asar/read.mjs'
 import { existsSync } from 'node:fs'
 
@@ -76,7 +76,7 @@ export async function run(cfg, { flags, opts, rest }) {
       out.pages.push({ url: p.url, ...parsed })
     }
     out.pass = Boolean(inAsar) && out.pages.length > 0 &&
-      out.pages.every((p) => p.has && p.inside && !p.covered && p.visible && String(p.text || '').trim() === '无限N代')
+      out.pages.every((p) => p.has && p.inside && !p.covered && p.visible && String(p.text || '').trim() === (BADGE_TEXT || '').trim())
     if (flags.json) { console.log(JSON.stringify(out, null, 2)); return out.pass ? EXIT.OK : EXIT.ACTION }
     log.raw('asar 内已装: ' + (inAsar ? '是' : '否'))
     for (const p of out.pages) {

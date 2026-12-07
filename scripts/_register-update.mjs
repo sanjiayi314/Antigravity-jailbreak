@@ -6,7 +6,7 @@ let args = readFileSync(argsPath, 'utf8')
 args = args.replace("'clean',", "'clean', 'with-hosts',")
 writeFileSync(argsPath, args)
 
-const binPath = 'bin/agarmor.mjs'
+const binPath = 'bin/darkroom.mjs'
 let bin = readFileSync(binPath, 'utf8')
 if (!bin.includes("'update'")) {
   bin = bin.replace(

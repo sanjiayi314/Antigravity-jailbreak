@@ -10,7 +10,7 @@ function ensure(file, marker, insert, anchor) {
 
 // 命令注册
 ensure(
-  'bin/agarmor.mjs',
+  'bin/darkroom.mjs',
   "case 'scrub'",
   "      case 'scrub': return (await import('../src/cli/scrub.mjs')).run(cfg, { flags, opts, rest })\n",
   "      case 'update':",

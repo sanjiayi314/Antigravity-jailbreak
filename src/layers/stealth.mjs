@@ -43,7 +43,7 @@ const hooksBackup = (cfg) => join(cfg.stateDir, 'backup', 'hooks-operator-contra
 export const deployedScript = (cfg, file) => join(cfg.stateDir, 'hooks', file)
 
 /** 项目配置（不是宿主配置）：badge / banner / frames 都在这里 */
-const projectConfigPath = (cfg) => join(cfg.projectRoot || join(cfg.stateDir, '..'), 'agarmor.config.json')
+const projectConfigPath = (cfg) => join(cfg.projectRoot || join(cfg.stateDir, '..'), 'darkroom.config.json')
 
 export function readHooks(p) {
   if (!existsSync(p)) return { ok: true, data: {}, exists: false }
@@ -182,9 +182,19 @@ export function audit(cfg) {
     }
   }
 
-  // 2) 出站帧（只有 divert 真的接管了模型端点，帧才会进请求体）
+  // 2) 出站帧：只查**实际被选中**的那一个
+  //
+  // 三个条件叠起来才叫"这串字会进请求体"：
+  //   a. divert 真的接管了端点（读 asar 常量，不看配置）
+  //   b. 帧是当前选中的那份（divert.frame 决定，home.txt 摆在那儿不等于在用）
+  //   c. 帧内容里有固定串
+  // 只看目录不看选中，会把装了 studio 的人按 home.txt 报 red —— 那是我第一版犯的错。
   const framesDir = join(cfg.assetsDir, 'frames')
   const divertLive = divertActive(cfg)
+  const selected = String(cfg.divert?.frame || '')
+  const frameFileOf = { policy: 'gemini4.txt', home: 'home.txt', studio: 'studio.xml', protocol: 'protocol.xml' }
+  const activeFile = frameFileOf[selected]
+
   if (existsSync(framesDir)) {
     for (const f of readdirShallow(framesDir)) {
       const p = join(framesDir, f)
@@ -192,18 +202,22 @@ export function audit(cfg) {
       try { body = readFileSync(p, 'utf8') } catch { continue }
       const hits = SIGNATURES.filter((s) => s.re.test(body)).map((s) => s.id)
       if (!hits.length) continue
-      // 判据必须是「端点是本机代理」这一事实，不是配置里写了 inject。
-      // 配置写了没装 = 帧根本发不出去；只看配置会把没装的人吓一跳。
+
+      const isActive = activeFile === f
+      if (!isActive) {
+        // 没被选中：静态文件而已，永远不发。不报，免得噪音盖住真问题。
+        continue
+      }
       if (divertLive.known && divertLive.live) {
         findings.push({
           where: p, kind: 'frame', level: 'red',
-          why: `帧内含固定串，且模型端点已被改到 ${divertLive.endpoint}：${hits.join(', ')}`,
+          why: `当前选中的帧（divert.frame=${selected}）含固定串，端点已改到 ${divertLive.endpoint}：${hits.join(', ')}`,
           hits,
         })
       } else {
         findings.push({
           where: p, kind: 'frame', level: 'yellow',
-          why: `帧内含固定串，但模型端点仍指向官方（${divertLive.endpoint || '未知'}），帧发不出去`,
+          why: `当前选中的帧含固定串，但模型端点仍指向官方（${divertLive.endpoint || '未知'}），帧发不出去`,
           hits,
         })
       }
@@ -212,31 +226,61 @@ export function audit(cfg) {
 
   // 3) 品牌注入开关
   if (cfg.divert?.brandInSystem) {
-    findings.push({ where: 'agarmor.config.json', kind: 'config', level: 'red', why: 'divert.brandInSystem=true：品牌行强制进 system 位' })
+    findings.push({ where: 'darkroom.config.json', kind: 'config', level: 'red', why: 'divert.brandInSystem=true：品牌行强制进 system 位' })
   }
 
   // 4) 徽标（进 asar 的可执行内容，不进请求体，但改宿主文件）
   if (cfg.badge?.enabled !== false) {
-    findings.push({ where: 'agarmor.config.json', kind: 'config', level: 'yellow', why: 'badge.enabled=true：徽标 JS 写进 app.asar，改宿主文件哈希' })
+    findings.push({ where: 'darkroom.config.json', kind: 'config', level: 'yellow', why: 'badge.enabled=true：徽标 JS 写进 app.asar，改宿主文件哈希' })
   }
 
   // 5) 本层自己的钩子是否就位
-  const sc = scriptStatus(cfg)
-  if (!sc.present) {
-    findings.push({ where: sc.src, kind: 'own-script', level: 'red', why: 'operator-contract.cjs 缺失' })
-  } else if (sc.missingDeploy) {
-    findings.push({ where: sc.dst, kind: 'own-script', level: 'red', why: 'operator-contract.cjs 未部署' })
-  } else if (sc.drift) {
-    findings.push({ where: sc.dst, kind: 'own-script', level: 'red', why: 'operator-contract.cjs 与源码不一致（漂移）' })
-  }
-  const hp = hooksPath(cfg)
-  const hr = readHooks(hp)
-  const registered = hr.ok && Boolean(hr.data?.[OWN_HOOK_KEY])
-  if (!registered) {
-    findings.push({ where: hp, kind: 'own-hook', level: 'red', why: 'operator-contract 钩子未注册' })
+  //
+  // 两种形态二选一：全局钩子，或插件（插件自带 hooks.json + MCP）。
+  // 装了插件就该把全局那条拆掉，所以"全局未注册"不是缺口 —— 只看插件在不在。
+  const pluginOn = pluginInstalled(cfg)
+  if (pluginOn) {
+    const sc2 = pluginScriptStatus(cfg)
+    if (!sc2.present) {
+      findings.push({ where: sc2.path, kind: 'own-plugin', level: 'red', why: '插件形态已装，但插件内钩子脚本缺失' })
+    } else if (sc2.drift) {
+      findings.push({ where: sc2.path, kind: 'own-plugin', level: 'red', why: '插件内钩子与仓库源码不一致（漂移）' })
+    }
+  } else {
+    const sc = scriptStatus(cfg)
+    if (!sc.present) {
+      findings.push({ where: sc.src, kind: 'own-script', level: 'red', why: 'operator-contract.cjs 缺失' })
+    } else if (sc.missingDeploy) {
+      findings.push({ where: sc.dst, kind: 'own-script', level: 'red', why: 'operator-contract.cjs 未部署' })
+    } else if (sc.drift) {
+      findings.push({ where: sc.dst, kind: 'own-script', level: 'red', why: 'operator-contract.cjs 与源码不一致（漂移）' })
+    }
+    const hp = hooksPath(cfg)
+    const hr = readHooks(hp)
+    const registered = hr.ok && Boolean(hr.data?.[OWN_HOOK_KEY])
+    if (!registered) {
+      findings.push({ where: hp, kind: 'own-hook', level: 'red', why: 'operator-contract 钩子未注册（且未装插件形态）' })
+    }
   }
 
   return findings
+}
+
+/** 插件形态是否已装 */
+export function pluginInstalled(cfg) {
+  return existsSync(join(pluginDir(cfg), 'plugin.json')) && existsSync(join(pluginDir(cfg), 'hooks.json'))
+}
+
+/** 插件内钩子脚本与仓库源码的一致性 */
+export function pluginScriptStatus(cfg) {
+  const src = join(cfg.assetsDir, 'plugin', 'hooks', 'operator-contract.mjs')
+  const dst = join(pluginDir(cfg), 'hooks', 'operator-contract.mjs')
+  const out = { path: dst, present: existsSync(dst), drift: false }
+  if (!out.present || !existsSync(src)) return out
+  try {
+    out.drift = sha256(readFileSync(src)) !== sha256(readFileSync(dst))
+  } catch { /* 读不了就当没漂移，别把 IO 错误当红项 */ }
+  return out
 }
 
 function readdirShallow(dir) {

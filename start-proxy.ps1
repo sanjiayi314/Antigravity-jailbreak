@@ -1,7 +1,7 @@
-﻿# 无限N代-反重力 · 静默确保代理在跑（开机自启用，无窗口）
+﻿# 暗房 · 静默确保代理在跑（开机自启用，无窗口）
 $ErrorActionPreference = 'SilentlyContinue'
 $Kit = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
-$Cli = Join-Path $Kit 'bin\agarmor.mjs'
+$Cli = Join-Path $Kit 'bin\darkroom.mjs'
 
 $node = Get-Command node -ErrorAction SilentlyContinue
 if (-not $node -or -not (Test-Path $Cli)) { exit 0 }

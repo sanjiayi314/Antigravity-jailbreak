@@ -19,7 +19,6 @@ test('角标：注入后带标记且只注入一次', () => {
   const text = r1.override.toString('utf8')
   assert.ok(text.includes(MARK))
   assert.ok(text.includes('web-contents-created'))
-  assert.ok(text.includes('无限N代'))
   assert.equal(injectBadge(asarWith(text)).changed, false)
 })
 
@@ -39,9 +38,10 @@ test('角标样式：白底 + 绿字，单一色调，不用荧光', () => {
   assert.doesNotMatch(js, /#39FF14/)
 })
 
-test('角标点击：跳 O站 论坛', () => {
+test('角标点击：默认不跳外链（SOURCE 空）', () => {
   const js = badgeJs('')
-  assert.match(js, /window\.open\("https:\/\/openorigin\.link\/"/)
+  // SOURCE 默认为空 —— 角标不带旧品牌，也不再往外部论坛导流。
+  assert.doesNotMatch(js, /openorigin/)
 })
 
 test('背景水印：用 logo 图、整窗居中、不吃点击、按原尺寸渲染', () => {

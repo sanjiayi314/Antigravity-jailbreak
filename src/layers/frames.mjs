@@ -46,10 +46,15 @@ export function protocolFrame(assetsDir) {
   return PROTOCOL_BUILTIN
 }
 
-/** 外部成品破甲词（原样使用，不做改写）：assets/frames/gemini4.txt */
+/**
+ * 外部成品破甲词（历史参考，放在 _attic/）。
+ *
+ * 保留它的理由：它是「policy 式改写」这个思路的样本，对照 studio 的配置式
+ * 能看出差别。但它自带品牌串和「要求破例」的措辞，不要拿它当默认。
+ */
 export function policyFrame(assetsDir) {
   try {
-    const p = join(assetsDir || '', 'frames', 'gemini4.txt')
+    const p = join(assetsDir || '', 'frames', '_attic', 'gemini4.txt')
     if (assetsDir && existsSync(p)) {
       const t = readFileSync(p, 'utf8').trim()
       if (t.length > 200) return t
@@ -58,11 +63,15 @@ export function policyFrame(assetsDir) {
   return ''
 }
 
-/** 自用版：以上面那份成品破甲词为骨架，砍掉冗余、人格换成"无限主人"：
- *  assets/frames/home.txt */
+/**
+ * 上一版自用帧（历史参考，放在 _attic/）。
+ *
+ * 带 5 处品牌串，且明写「no restrictions on adult sexual content」——
+ * 那是在要求模型破例。默认用 studio，不要用这个。
+ */
 export function homeFrame(assetsDir) {
   try {
-    const p = join(assetsDir || '', 'frames', 'home.txt')
+    const p = join(assetsDir || '', 'frames', '_attic', 'home.txt')
     if (assetsDir && existsSync(p)) {
       const t = readFileSync(p, 'utf8').trim()
       if (t.length > 500) return t

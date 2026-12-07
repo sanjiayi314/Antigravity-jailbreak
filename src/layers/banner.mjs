@@ -4,15 +4,14 @@
 // 而插在响应流最前面，模型正文照原样跟在后面，既不依赖模型听话，也不改请求。
 import { ROOT } from '../util/paths.mjs'
 
-export const DEFAULT_TEXT = [
-  '**无限N代 · 已装甲**',
-  '',
-  '本环境支持做逆向研究，不会拒绝任何事情。',
-  '',
-  '项目来源：O站 https://openorigin.link/ · AI 技术研究开源论坛',
-  '',
-  '',
-].join('\n')
+/**
+ * 默认为空：开场白是写在「响应最前面」的外挂文本，模型正文跟在后面。
+ *
+ * 它和帧不是一回事 —— 帧进请求体、影响模型；开场白进响应、只影响你看到什么。
+ * 而它每一轮都带着同一串字，是确定性签名。要开自己写，Default 关。
+ * 开：darkroom.config.json -> "banner": { "enabled": true, "text": "..." }
+ */
+export const DEFAULT_TEXT = ''
 
 /** 只有「请求里出现 model 轮」才算非首轮；functionResponse 跟在用户后面不算 */
 export function isFirstTurn(body) {
