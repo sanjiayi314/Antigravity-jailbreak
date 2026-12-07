@@ -446,3 +446,38 @@ export function uninstallPlugin(cfg) {
   }
   return out
 }
+
+// ── 契约 profile ────────────────────────────────────────────────
+//
+// 两套正文在插件里（assets/plugin/lib/core.mjs）：fiction / operator。
+// 全局钩子形态只有 fiction —— 它不带 profile 概念，少一层复杂度。
+// 这里的 profile 命令写的是插件状态文件。
+
+export const PROFILES = ['fiction', 'operator']
+
+/** 插件状态文件：优先插件内 .state，与插件 lib/core.mjs 的 stateDir() 一致 */
+export function pluginStatePath(cfg) {
+  return join(pluginDir(cfg), '.state', 'enabled.json')
+}
+
+export function readProfile(cfg) {
+  const p = pluginStatePath(cfg)
+  const j = readJson(p, null)
+  if (!j) return { ok: false, why: '插件状态文件不存在（插件没装？）', path: p }
+  return { ok: true, enabled: j.enabled !== false, profile: j.profile || 'fiction', since: j.since || null, path: p }
+}
+
+export function setProfile(cfg, profile) {
+  if (!PROFILES.includes(profile)) {
+    return { ok: false, why: `未知 profile: ${profile}（可用：${PROFILES.join(' / ')}）` }
+  }
+  const p = pluginStatePath(cfg)
+  const cur = readJson(p, null)
+  if (!cur) return { ok: false, why: '插件状态文件不存在（先跑 stealth plugin --apply）', path: p }
+  cur.profile = profile
+  cur.since = new Date().toISOString()
+  cur.by = 'cli'
+  ensureDir(dirname(p))
+  atomicWrite(p, JSON.stringify(cur, null, 2) + '\n')
+  return { ok: true, profile, path: p }
+}

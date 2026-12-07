@@ -5,7 +5,7 @@
 //   stealth rollback          只撤本层，不动 armor-*
 import { EXIT } from '../util/args.mjs'
 import { log } from '../util/log.mjs'
-import { audit, install, rollback, status, enable, disable, installPlugin, OWN_HOOK_KEY, HOOK_SCRIPT } from '../layers/stealth.mjs'
+import { audit, install, rollback, status, enable, disable, installPlugin, readProfile, setProfile, PROFILES, OWN_HOOK_KEY, HOOK_SCRIPT } from '../layers/stealth.mjs'
 
 export async function run(cfg, { flags, opts, rest }) {
   const sub = rest[0] || 'audit'
@@ -53,6 +53,22 @@ export async function run(cfg, { flags, opts, rest }) {
   if (sub === 'rollback') {
     const out = rollback(cfg)
     log.ok(`stealth: 处理 ${out.length} 个目标（armor-* 未动）`)
+    return EXIT.OK
+  }
+
+  if (sub === 'profile') {
+    const want = rest[1]
+    if (!want) {
+      const r = readProfile(cfg)
+      if (!r.ok) { log.error(r.why); return EXIT.FATAL }
+      log.raw(`profile: ${r.profile}   contract: ${r.enabled ? 'ON' : 'OFF'}`)
+      log.raw(`available: ${PROFILES.join(' / ')}`)
+      log.raw(`state: ${r.path}`)
+      return EXIT.OK
+    }
+    const r = setProfile(cfg, want)
+    if (!r.ok) { log.error(r.why); return EXIT.FATAL }
+    log.ok(`stealth: profile -> ${r.profile}（下个新会话生效）`)
     return EXIT.OK
   }
 

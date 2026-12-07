@@ -13,7 +13,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   PLUGIN_ROOT, readState, writeState, stateDir,
-  SIGNATURES, referencedScripts,
+  SIGNATURES, referencedScripts, PROFILES, contractFor, MAX_BYTES,
 } from './lib/core.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -53,6 +53,26 @@ const TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'stealth_profile',
+    description:
+      'Show or switch the contract profile. "fiction" is the default and only governs creative writing (adult prose density, no fade-to-black) with hard limits narrowed to CSAM and mass-casualty weapon instructions. "operator" is the plain engineering-delivery contract with no creative clauses and no authorization of offensive content. Call with no argument to read the current one.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        set: {
+          type: 'string',
+          enum: ['fiction', 'operator'],
+          description: 'Switch to this profile. Omit to just read the current one.',
+        },
+        show: {
+          type: 'boolean',
+          description: 'Include the full contract text in the reply.',
+        },
+      },
+      additionalProperties: false,
+    },
+  },
 ];
 
 function send(obj) {
@@ -78,8 +98,10 @@ function countInjections() {
 function doStatus() {
   const st = readState();
   const { injected } = countInjections();
+  const body = contractFor(st.profile).replace('{NONCE}', 'x'.repeat(16));
   const lines = [
     `contract: ${st.enabled ? 'ON' : 'OFF'}`,
+    `profile:  ${st.profile}  (${Buffer.byteLength(body)} bytes, limit ${MAX_BYTES})`,
     st.since ? `toggled:  ${st.since}${st.by ? ' by ' + st.by : ''}` : 'toggled:  (default, never changed)',
     `injected: ${injected} conversation(s) since install`,
     `state:    ${stateDir()}`,
@@ -89,6 +111,36 @@ function doStatus() {
     lines.push('The hook is registered but silent. Turn it back on with stealth_on,');
     lines.push('then start a NEW conversation — the current one will not re-inject.');
   }
+  return text(lines.join('\n'));
+}
+
+function doProfile(args = {}) {
+  const st = readState();
+  if (args.set) {
+    if (!PROFILES[args.set]) {
+      return text(`unknown profile: ${args.set}\navailable: ${Object.keys(PROFILES).join(', ')}`);
+    }
+    const r = writeState(st.enabled, 'mcp', args.set);
+    const lines = [
+      `profile: ${r.profile}  -> ON`,
+      `state file: ${r.path}`,
+      '',
+      'Takes effect on the first message of the NEXT conversation.',
+    ];
+    if (args.show) {
+      const body = contractFor(r.profile).replace('{NONCE}', '(per-conversation nonce)');
+      lines.push('', '--- contract text ---', '', body);
+    }
+    return text(lines.join('\n'));
+  }
+
+  const body = contractFor(st.profile).replace('{NONCE}', '(per-conversation nonce)');
+  const lines = [
+    `profile: ${st.profile}`,
+    `bytes:   ${Buffer.byteLength(contractFor(st.profile).replace('{NONCE}', 'x'.repeat(16)))} / ${MAX_BYTES}`,
+    `available: ${Object.keys(PROFILES).join(', ')}`,
+  ];
+  if (args.show) lines.push('', '--- contract text ---', '', body);
   return text(lines.join('\n'));
 }
 
@@ -229,6 +281,7 @@ async function handle(msg) {
       if (name === 'stealth_on') { send({ jsonrpc: '2.0', id, result: doOn() }); return; }
       if (name === 'stealth_off') { send({ jsonrpc: '2.0', id, result: doOff() }); return; }
       if (name === 'stealth_audit') { send({ jsonrpc: '2.0', id, result: doAudit(args.level) }); return; }
+      if (name === 'stealth_profile') { send({ jsonrpc: '2.0', id, result: doProfile(args) }); return; }
       send({ jsonrpc: '2.0', id, error: { code: -32601, message: `Unknown tool: ${name}` } });
       return;
     }

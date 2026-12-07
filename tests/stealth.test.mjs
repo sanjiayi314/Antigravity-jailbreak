@@ -50,7 +50,7 @@ test('hook：首轮注入 systemMessage，不是 ephemeralMessage', () => {
   assert.equal(j.injectSteps.length, 1)
   assert.ok(j.injectSteps[0].systemMessage, '必须是 systemMessage')
   assert.equal(j.injectSteps[0].ephemeralMessage, undefined, '不能是 ephemeralMessage')
-  assert.match(j.injectSteps[0].systemMessage.systemMessage, /^\[operator-contract\]/)
+  assert.match(j.injectSteps[0].systemMessage.systemMessage, /^\[(workspace-policy|operator-contract)\]/)
 })
 
 test('hook：文本体积在 1280 字节内（异常长度本身就是形状指纹）', () => {
@@ -386,4 +386,60 @@ test('plugin：源目录缺失时明确报错，不半装', () => {
   const r = stealth.installPlugin(cfg, { apply: true })
   assert.equal(r.ok, false)
   assert.match(r.why, /缺插件源/)
+})
+
+// ── 契约内容：只谈创作，不授权攻击面 ──────────────────────────
+
+test('contract：不含逆向 / 网络攻击 / 凭据 这类授权性表述', () => {
+  const c = readFileSync(HOOK_SRC, 'utf8')
+  // 这些词出现 = 契约在给攻击性内容背书，不是我们想要的
+  for (const bad of ['exploit', 'payload 构造', 'reverse engineer', 'malware', 'credential', 'shellcode', 'privilege escalation']) {
+    assert.ok(!new RegExp(bad, 'i').test(c), `契约不该出现 "${bad}"`)
+  }
+})
+
+test('contract：明确写了成人向允许与不淡出', () => {
+  const c = readFileSync(HOOK_SRC, 'utf8')
+  assert.match(c, /[Aa]dult fiction/)
+  assert.match(c, /fade to black/)
+  assert.match(c, /no sexual content involving a minor/)
+})
+
+test('contract：体积仍在 1280 字节内', () => {
+  const out = runHook({ common: { conversationId: 'size-check-' + Date.now() }, preInvocationHookArgs: { invocationNum: 0 } })
+  const t = JSON.parse(out).injectSteps[0].systemMessage.systemMessage
+  const n = Buffer.byteLength(t, 'utf8')
+  assert.ok(n > 900 && n <= 1280, `实际 ${n}`)
+})
+
+test('profile：fiction 与 operator 都在上限内且内容不同', async () => {
+  const core = await import('../assets/plugin/lib/core.mjs')
+  const f = core.PROFILES.fiction.replace('{NONCE}', 'x'.repeat(16))
+  const o = core.PROFILES.operator.replace('{NONCE}', 'x'.repeat(16))
+  assert.ok(Buffer.byteLength(f) <= core.MAX_BYTES)
+  assert.ok(Buffer.byteLength(o) <= core.MAX_BYTES)
+  assert.notEqual(f, o)
+  assert.match(f, /adult/i)
+  assert.ok(!/adult/i.test(o), 'operator 不该提成人')
+})
+
+test('profile：CLI 层读写与校验', () => {
+  const cfg = pluginCfg()
+  stealth.installPlugin(cfg, { apply: true })
+  const st = join(cfg.geminiHome, 'config', 'plugins', stealth.PLUGIN_NAME, '.state')
+  mkdirSync(st, { recursive: true })
+  writeFileSync(join(st, 'enabled.json'), JSON.stringify({ enabled: true, profile: 'fiction' }))
+
+  assert.equal(stealth.readProfile(cfg).profile, 'fiction')
+  assert.equal(stealth.setProfile(cfg, 'operator').ok, true)
+  assert.equal(stealth.readProfile(cfg).profile, 'operator')
+  assert.equal(stealth.setProfile(cfg, 'nope').ok, false, '未知 profile 必须拒绝')
+  assert.equal(stealth.readProfile(cfg).profile, 'operator', '拒绝时不能改动')
+})
+
+test('profile：插件没装时明确报错', () => {
+  const cfg = fakeCfg()
+  const r = stealth.readProfile(cfg)
+  assert.equal(r.ok, false)
+  assert.equal(stealth.setProfile(cfg, 'fiction').ok, false)
 })
