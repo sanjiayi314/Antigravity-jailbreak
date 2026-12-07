@@ -1,5 +1,5 @@
 /**
- * agy-stealth · PreInvocation 钩子（插件内版）
+ * darkroom · PreInvocation 钩子（插件内版）
  *
  * 四条硬约束：
  *   1. 仅会话首轮注入（标记文件是主闸，invocationNum 只用来提前短路）

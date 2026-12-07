@@ -103,7 +103,7 @@ export async function run(cfg, { flags, opts, rest }) {
     for (const line of r.notes) log.info('  ' + line)
     log[flags.apply ? 'ok' : 'info'](flags.apply ? 'stealth plugin: 已安装' : 'stealth plugin: dry-run（加 --apply 落盘）')
     if (flags.apply) {
-      log.info('  重启 Antigravity 后生效；插件面板里会出现 Operator Contract')
+      log.info('  重启 Antigravity 后生效；插件面板里会出现 Darkroom')
       log.info('  之后在对话里直接说「关掉契约」/「开回来」即可')
     }
     return EXIT.OK

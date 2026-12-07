@@ -1,13 +1,13 @@
 {
-  "name": "agy-stealth",
-  "displayName": "Operator Contract",
-  "version": "1.0.0",
-  "description": "Policy-layer operator contract delivered through PreInvocation hooks. Toggle from inside Antigravity. No runtime modification, no request rewriting, no telemetry fingerprint.",
+  "name": "darkroom",
+  "displayName": "Darkroom",
+  "version": "1.1.0",
+  "description": "Fiction workspace policy for Antigravity, delivered through PreInvocation hooks. Toggle from inside the editor. No runtime modification, no request rewriting, no fixed-string fingerprint.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "Check whether the operator contract is armed",
-    "Turn the operator contract off",
-    "Turn the operator contract back on",
+    "Is the workspace policy armed?",
+    "Turn the contract off",
+    "Turn the contract back on",
     "Audit outgoing fixed strings"
   ]
 }

@@ -1,6 +1,8 @@
-# Operator Contract（agy-stealth 插件）
+# Darkroom 插件
 
-在反重力里开关破甲契约。不用退到终端。
+在反重力里开关工作区契约。不用退到终端。
+
+> 内部标识仍叫 `agy-stealth`（目录名、MCP 服务名）。这是故意的 —— 改名会让已装的实例断掉。用户在插件面板看到的是 **Darkroom**。
 
 ## 装
 
@@ -16,7 +18,7 @@
 "agy-stealth": { "enabled": true }
 ```
 
-重启反重力。插件面板里会出现 **Operator Contract**。
+重启反重力。插件面板里会出现 **Darkroom**。
 
 也可以用命令一键装：
 

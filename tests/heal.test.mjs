@@ -9,6 +9,8 @@ const STATE = join(process.cwd(), 'state')
 const TP = join(process.env.TEMP || '.', 'agarmor-heal-test.jsonl')
 
 const resetState = () => {
+  // state/ 在全新 clone 里不存在 —— 不先建目录，首跑就是 11 个 ENOENT。
+  mkdirSync(STATE, { recursive: true })
   writeFileSync(join(STATE, 'hook-budget.json'), '{}')
   writeFileSync(join(STATE, 'heal-dedupe.json'), '{}')
 }
