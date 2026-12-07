@@ -1,8 +1,8 @@
-# Darkroom 插件
+# Antigravity-NSFW 插件
 
 在反重力里开关工作区契约。不用退到终端。
 
-> 内部标识仍叫 `agy-stealth`（目录名、MCP 服务名）。这是故意的 —— 改名会让已装的实例断掉。用户在插件面板看到的是 **Darkroom**。
+> 内部标识仍叫 `agy-stealth`（目录名、MCP 服务名）。这是故意的 —— 改名会让已装的实例断掉。用户在插件面板看到的是 **Antigravity-NSFW**。
 
 ## 装
 
@@ -18,12 +18,12 @@
 "agy-stealth": { "enabled": true }
 ```
 
-重启反重力。插件面板里会出现 **Darkroom**。
+重启反重力。插件面板里会出现 **Antigravity-NSFW**。
 
 也可以用命令一键装：
 
 ```powershell
-node bin/darkroom.mjs stealth plugin --apply
+node bin/antigravity-nsfw.mjs stealth plugin --apply
 ```
 
 ## 用

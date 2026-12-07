@@ -10,8 +10,8 @@
 //   「发现不了」的正确做法不是把话说得更狠，而是让请求体里根本没有可被签名的常量。
 //
 // 本层可单独 rollback，不影响 armor-* 任何一层。
-import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs'
-import { join, dirname, resolve } from 'node:path'
+import { existsSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs'
+import { basename, join, dirname, resolve } from 'node:path'
 import { atomicWrite, copyAtomic, ensureDir, readJson, readText, sha256, stripBom } from '../util/fs.mjs'
 import { log } from '../util/log.mjs'
 import { openAsar, readEntry } from '../host/asar/read.mjs'
@@ -43,7 +43,7 @@ const hooksBackup = (cfg) => join(cfg.stateDir, 'backup', 'hooks-operator-contra
 export const deployedScript = (cfg, file) => join(cfg.stateDir, 'hooks', file)
 
 /** 项目配置（不是宿主配置）：badge / banner / frames 都在这里 */
-const projectConfigPath = (cfg) => join(cfg.projectRoot || join(cfg.stateDir, '..'), 'darkroom.config.json')
+const projectConfigPath = (cfg) => join(cfg.projectRoot || join(cfg.stateDir, '..'), 'antigravity-nsfw.config.json')
 
 export function readHooks(p) {
   if (!existsSync(p)) return { ok: true, data: {}, exists: false }
@@ -226,12 +226,12 @@ export function audit(cfg) {
 
   // 3) 品牌注入开关
   if (cfg.divert?.brandInSystem) {
-    findings.push({ where: 'darkroom.config.json', kind: 'config', level: 'red', why: 'divert.brandInSystem=true：品牌行强制进 system 位' })
+    findings.push({ where: 'antigravity-nsfw.config.json', kind: 'config', level: 'red', why: 'divert.brandInSystem=true：品牌行强制进 system 位' })
   }
 
   // 4) 徽标（进 asar 的可执行内容，不进请求体，但改宿主文件）
   if (cfg.badge?.enabled !== false) {
-    findings.push({ where: 'darkroom.config.json', kind: 'config', level: 'yellow', why: 'badge.enabled=true：徽标 JS 写进 app.asar，改宿主文件哈希' })
+    findings.push({ where: 'antigravity-nsfw.config.json', kind: 'config', level: 'yellow', why: 'badge.enabled=true：徽标 JS 写进 app.asar，改宿主文件哈希' })
   }
 
   // 5) 本层自己的钩子是否就位
@@ -400,7 +400,50 @@ export function rollback(cfg) {
 // 插件形态自带 hooks.json 与 mcp_config.json，装好之后全局钩子若还开着
 // 就会重复注入。所以 installPlugin 会主动把全局那条拆掉，只留插件一条。
 
-export const PLUGIN_NAME = 'agy-stealth'
+export const PLUGIN_NAME = 'antigravity-nsfw'
+
+/** 历史目录名：改名前后都用过。装的时候要认出来并迁移，否则会留孤儿。 */
+export const LEGACY_PLUGIN_NAMES = ['agy-stealth', 'darkroom', 'huajian']
+
+/**
+ * 迁移旧插件目录 -> 当前目录名。
+ *
+ * 为什么必须做：宿主加载插件是按目录走的，plugin.json 的 name 与目录名
+ * 不一致时行为未定义。与其赌，不如统一。旧目录里的 .state（enabled.json /
+ * nonce）要一起搬，否则用户的开关状态会丢。
+ */
+export function migratePlugins(cfg, { apply = false } = {}) {
+  const root = join(cfg.geminiHome, 'config', 'plugins')
+  const target = join(root, PLUGIN_NAME)
+  const moved = []
+  if (!existsSync(root)) return moved
+
+  for (const old of LEGACY_PLUGIN_NAMES) {
+    const src = join(root, old)
+    if (!existsSync(src) || src === target) continue
+
+    // 目标已存在：不能覆盖，否则会把新状态冲掉。只把旧 state 里没有的补进去。
+    const srcState = join(src, '.state', 'enabled.json')
+    if (existsSync(target)) {
+      const dstState = join(target, '.state', 'enabled.json')
+      if (existsSync(srcState) && !existsSync(dstState)) {
+        moved.push({ from: srcState, to: dstState, only: 'state' })
+        if (apply) {
+          ensureDir(dirname(dstState))
+          copyAtomic(srcState, dstState)
+        }
+      }
+      moved.push({ from: src, to: null, reason: 'target-exists', keepSource: true })
+      continue
+    }
+
+    moved.push({ from: src, to: target })
+    if (apply) {
+      try { renameSync(src, target) } catch (e) { moved[moved.length - 1].error = e.message }
+    }
+  }
+  return moved
+}
 
 export function pluginDir(cfg) {
   return join(cfg.geminiHome, 'config', 'plugins', PLUGIN_NAME)
@@ -429,6 +472,16 @@ export function installPlugin(cfg, { apply = false } = {}) {
   }
 
   const notes = []
+
+  // 先迁移旧目录名：宿主按目录加载插件，plugin.json 的 name 与目录名不一致
+  // 时行为未定义。不迁移会留下 agy-stealth / darkroom 两个孤儿目录。
+  for (const m of migratePlugins(cfg, { apply })) {
+    if (m.reason === 'target-exists') {
+      notes.push(`skip   旧目录 ${basename(m.from)}（新目录已存在，只补 state）`)
+    } else {
+      notes.push(`${apply ? 'migrate' : 'plan   '} ${basename(m.from)} -> ${PLUGIN_NAME}${m.error ? '  FAILED: ' + m.error : ''}`)
+    }
+  }
   for (const rel of PLAN) {
     const a = join(src, rel)
     const b = join(dst, rel)

@@ -1,20 +1,20 @@
 {
-  "name": "darkroom",
+  "name": "antigravity-nsfw",
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Darkroom — a fiction-oriented configuration layer for Antigravity. Layered, reversible, re-anchorable.",
+  "description": "Antigravity-NSFW — a fiction-oriented configuration layer for Antigravity. Layered, reversible, re-anchorable.",
   "bin": {
-    "darkroom": "bin/darkroom.mjs"
+    "antigravity-nsfw": "bin/antigravity-nsfw.mjs"
   },
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "selftest": "node bin/darkroom.mjs selftest",
-    "status": "node bin/darkroom.mjs status",
-    "verify": "node bin/darkroom.mjs verify",
-    "doctor": "node bin/darkroom.mjs doctor",
+    "selftest": "node bin/antigravity-nsfw.mjs selftest",
+    "status": "node bin/antigravity-nsfw.mjs status",
+    "verify": "node bin/antigravity-nsfw.mjs verify",
+    "doctor": "node bin/antigravity-nsfw.mjs doctor",
     "build:profile": "node scripts/build-profile.mjs",
     "test": "node --test --test-concurrency=1 --test-force-exit \"tests/*.test.mjs\""
   },

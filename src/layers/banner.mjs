@@ -9,7 +9,7 @@ import { ROOT } from '../util/paths.mjs'
  *
  * 它和帧不是一回事 —— 帧进请求体、影响模型；开场白进响应、只影响你看到什么。
  * 而它每一轮都带着同一串字，是确定性签名。要开自己写，Default 关。
- * 开：darkroom.config.json -> "banner": { "enabled": true, "text": "..." }
+ * 开：antigravity-nsfw.config.json -> "banner": { "enabled": true, "text": "..." }
  */
 export const DEFAULT_TEXT = ''
 

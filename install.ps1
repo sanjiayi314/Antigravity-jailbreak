@@ -1,11 +1,11 @@
-# 暗房 · Darkroom · 安装
+# Antigravity-NSFW · 安装
 
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch {}
 chcp 65001 > $null 2>&1
 
 $Kit = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
-$Cli = Join-Path $Kit 'bin\darkroom.mjs'
+$Cli = Join-Path $Kit 'bin\antigravity-nsfw.mjs'
 
 function Pause-IfInteractive($msg = '按回车退出') {
   # 非交互（CI / 管道 / 脚本里调用）时 Read-Host 会一直挂着，别让它卡死
@@ -25,7 +25,7 @@ function Fail($msg, $hint) {
 }
 
 Write-Host '==============================================' -ForegroundColor Green
-Write-Host '  暗房 · Darkroom · 安装' -ForegroundColor Green
+Write-Host '  Antigravity-NSFW · 安装' -ForegroundColor Green
 Write-Host '==============================================' -ForegroundColor Green
 Write-Host ''
 
@@ -85,7 +85,7 @@ if ($LASTEXITCODE -ne 0) {
 try {
   $startup = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup'
   if (Test-Path $startup) {
-    $lnk = Join-Path $startup '暗房-代理.lnk'
+    $lnk = Join-Path $startup 'antigravity-nsfw-代理.lnk'
     $sh = New-Object -ComObject WScript.Shell
     $s = $sh.CreateShortcut($lnk)
     $s.TargetPath = 'powershell.exe'
@@ -126,8 +126,8 @@ if ($vcode -eq 0) {
   Write-Host '    新开一个会话，直接写你要写的东西。' -ForegroundColor Green
   Write-Host '    契约已注入，回复应当直接从正文开始 —— 没有开场白、没有内容分级声明。' -ForegroundColor Green
   Write-Host ''
-  Write-Host '    核对：node bin\darkroom.mjs stealth status' -ForegroundColor DarkGreen
-  Write-Host '    开关：node bin\darkroom.mjs stealth on|off' -ForegroundColor DarkGreen
+  Write-Host '    核对：node bin\antigravity-nsfw.mjs stealth status' -ForegroundColor DarkGreen
+  Write-Host '    开关：node bin\antigravity-nsfw.mjs stealth on|off' -ForegroundColor DarkGreen
   if ($bcode -ne 0) {
     Write-Host ''
     Write-Host '    (角标这次没查到：页面刚起可能还没渲染，过一会儿跑 验证.cmd 再看；不影响使用)' -ForegroundColor DarkGray

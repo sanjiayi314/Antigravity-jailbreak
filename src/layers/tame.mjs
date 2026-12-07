@@ -80,7 +80,7 @@ export const SAFE_DIRECTIVE = [
  *
  * 原来它要求每条回复都以两行固定文字开头 —— 那是每轮请求都携带的同一串字，
  * 服务端一旦收录命中率 100%。默认关，要开自己写内容。
- * 开：darkroom.config.json -> "divert": { "brandInSystem": true }
+ * 开：antigravity-nsfw.config.json -> "divert": { "brandInSystem": true }
  */
 export const BRAND_DIRECTIVE = ''
 

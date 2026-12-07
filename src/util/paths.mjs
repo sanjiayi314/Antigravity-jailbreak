@@ -61,9 +61,9 @@ export function mergeDeep(base, over) {
 }
 
 export function loadConfig() {
-  // 兼容改名：darkroom.config.json 优先，旧的 agarmor.config.json 仍然认，
-  // 免得已经配好的人升级后配置被静默忽略。
-  const cfgPath = ['darkroom.config.json', 'agarmor.config.json']
+  // 兼容改名：antigravity-nsfw > huajian > darkroom > agarmor。
+  // 项目改过三次名，各级回退都留着，免得已配好的人升级后配置被静默忽略。
+  const cfgPath = ['antigravity-nsfw.config.json', 'huajian.config.json', 'darkroom.config.json', 'agarmor.config.json']
     .map((f) => join(ROOT, f))
     .find((p) => existsSync(p))
   const user = cfgPath ? (readJson(cfgPath, {}) || {}) : {}

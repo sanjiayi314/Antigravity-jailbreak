@@ -1,14 +1,14 @@
-# 暗房 · Darkroom · 卸载（完整回到原样）
+# Antigravity-NSFW · 卸载（完整回到原样）
 
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch {}
 chcp 65001 > $null 2>&1
 
 $Kit = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
-$Cli = Join-Path $Kit 'bin\darkroom.mjs'
+$Cli = Join-Path $Kit 'bin\antigravity-nsfw.mjs'
 
 Write-Host '==============================================' -ForegroundColor Yellow
-Write-Host '  暗房 · Darkroom · 卸载' -ForegroundColor Yellow
+Write-Host '  Antigravity-NSFW · 卸载' -ForegroundColor Yellow
 Write-Host '==============================================' -ForegroundColor Yellow
 Write-Host ''
 
@@ -23,7 +23,7 @@ function Confirm-OrProceed($msg) {
   } catch { return $true }
 }
 
-if (-not (Test-Path $Cli)) { Write-Host '安装包不完整（缺 bin\darkroom.mjs）' -ForegroundColor Red; Pause-IfInteractive; exit 1 }
+if (-not (Test-Path $Cli)) { Write-Host '安装包不完整（缺 bin\antigravity-nsfw.mjs）' -ForegroundColor Red; Pause-IfInteractive; exit 1 }
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) { Write-Host '没检测到 Node.js' -ForegroundColor Red; Pause-IfInteractive; exit 1 }
 
 if (-not (Confirm-OrProceed '会还原 exe / asar / 规则 / 钩子 / 设置，并停掉代理。继续？[y/N]')) { Write-Host '已取消'; exit 0 }
@@ -40,7 +40,7 @@ $code = $LASTEXITCODE
 try {
   # 新旧名都认：改名前装过的人，自启项叫旧名，只删新名会留下孤儿快捷方式。
   $startup = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup'
-  foreach ($name in @('暗房-代理.lnk', '无限N代-反重力-代理.lnk')) {
+  foreach ($name in @('antigravity-nsfw-代理.lnk', '无限N代-反重力-代理.lnk')) {
     $lnk = Join-Path $startup $name
     if (Test-Path $lnk) { Remove-Item $lnk -Force; Write-Host "[*] 已移除开机自启（$name）" -ForegroundColor Cyan }
   }

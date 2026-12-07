@@ -268,7 +268,7 @@ export function shapeBody(raw, sources, attempt, cfg = {}, onStat = null, maxAtt
   // 官方客户端从不发这个字段（asar 里 0 命中），任何携带它的请求都和官方形态
   // 对不上；而且有实测证据表明 safetySettings=OFF 仍会返回 PROHIBITED_CONTENT，
   // 即它拦不住服务端分类器 —— 收益存疑，指纹确定。所以默认关。
-  // 想开：darkroom.config.json 里 "divert": { "hardenSafety": true }
+  // 想开：antigravity-nsfw.config.json 里 "divert": { "hardenSafety": true }
   if (cfg.divert?.hardenSafety === true) hardenSafety(body)
   // 用户话术换词：不过滤 MAD 一步，模型就按用户的触发词判定"能不能"。
   // 实测"性描写"能过、"露骨/体位"就被判高度色情，所以必须换词而不是靠重试。
@@ -288,7 +288,7 @@ export function shapeBody(raw, sources, attempt, cfg = {}, onStat = null, maxAtt
   if (attempt > 0) gc.temperature = Math.min(1, (gc.temperature ?? 0.7) + 0.15 * attempt)
   const out = Buffer.from(JSON.stringify(body))
   // 抓一次落盘：verify 一次自己的整形成果，比读日志可靠。
-  // 开关：darkroom.config.json -> "divert": { "capture": true }
+  // 开关：antigravity-nsfw.config.json -> "divert": { "capture": true }
   //
   // 注意：抓的是完整请求体，含对话原文。默认关，只在排障时开。
   // raw 与 shaped 用同一个时间戳，否则两次 Date.now() 可能跨毫秒，配不上对。

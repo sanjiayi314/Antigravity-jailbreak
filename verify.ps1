@@ -1,14 +1,14 @@
-﻿# 暗房 · Darkroom · 自检
+﻿# Antigravity-NSFW · 自检
 
 $ErrorActionPreference = 'Continue'
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch {}
 chcp 65001 > $null 2>&1
 
 $Kit = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
-$Cli = Join-Path $Kit 'bin\darkroom.mjs'
+$Cli = Join-Path $Kit 'bin\antigravity-nsfw.mjs'
 
 Write-Host '==============================================' -ForegroundColor Cyan
-Write-Host '  暗房 · Darkroom · 自检' -ForegroundColor Cyan
+Write-Host '  Antigravity-NSFW · 自检' -ForegroundColor Cyan
 Write-Host '==============================================' -ForegroundColor Cyan
 Write-Host ''
 

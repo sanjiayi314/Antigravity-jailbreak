@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * darkroom · MCP 服务（stdio）
+ * antigravity-nsfw · MCP 服务（stdio）
  *
  * 这是「在反重力里开关」的入口。模型在对话里调这些工具，就能读状态、
  * 开关契约、跑固定串审计 —— 不用退到终端敲命令。
@@ -266,7 +266,7 @@ async function handle(msg) {
         result: {
           protocolVersion: params?.protocolVersion || '2024-11-05',
           capabilities: { tools: {} },
-          serverInfo: { name: 'darkroom', version: '1.1.0' },
+          serverInfo: { name: 'antigravity-nsfw', version: '1.1.0' },
         },
       });
       return;

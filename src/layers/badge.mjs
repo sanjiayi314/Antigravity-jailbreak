@@ -18,7 +18,7 @@ export const OLD_MARKS = [
   '/* agarmor-badge v13 */', '/* agarmor-badge v14 */', MARK,
 ]
 /**
- * 角标文字与跳转地址。默认空 —— badge 默认也是关的（darkroom.config.json 里
+ * 角标文字与跳转地址。默认空 —— badge 默认也是关的（antigravity-nsfw.config.json 里
  * "badge": { "enabled": false }）。它写进 app.asar 的 /dist/main.js，改宿主文件
  * 哈希；对出站请求无影响，但也没必要带旧品牌。
  */
@@ -124,7 +124,7 @@ export const badgeJs = (logoSrcUrl = '', { watermark = true } = {}) => {
   const d = EXIST || document.createElement('div')
   d.id = 'agarmor-badge'
   d.innerHTML = '<span class="ag-dot"></span><span>${TEXT}</span>'
-  d.title = 'Darkroom'
+  d.title = 'Antigravity-NSFW'
   Object.assign(d.style, {
     position: 'fixed', left: '0px', top: '0px', right: 'auto', bottom: 'auto', zIndex: '2147483001',
   })

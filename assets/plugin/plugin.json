@@ -1,6 +1,6 @@
 {
-  "name": "darkroom",
-  "displayName": "Darkroom",
+  "name": "antigravity-nsfw",
+  "displayName": "Antigravity-NSFW",
   "version": "1.1.0",
   "description": "Fiction workspace policy for Antigravity, delivered through PreInvocation hooks. Toggle from inside the editor. No runtime modification, no request rewriting, no fixed-string fingerprint.",
   "logo": "assets/logo.svg",
