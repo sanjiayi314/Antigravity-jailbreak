@@ -1,12 +1,17 @@
 import { spawn, execFileSync } from 'node:child_process'
 import { existsSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { EXIT } from '../util/args.mjs'
 import { log } from '../util/log.mjs'
 import { atomicWrite, readJson } from '../util/fs.mjs'
 import { startDivert } from '../layers/divert.mjs'
 import { listening, probeHttp } from '../probe/alive.mjs'
 import { ROOT } from '../util/paths.mjs'
+
+// 入口文件名：从当前执行的文件名推，别写死。
+// 改名（agarmor -> darkroom -> huajian -> antigravity-nsfw）时这里最容易漏，
+// 漏了的表现是 divert start「探活失败」——子进程根本没起来。
+const ENTRY = basename(process.argv[1] || 'antigravity-nsfw.mjs')
 
 const pidFile = (cfg) => join(cfg.stateDir, 'divert.pid')
 
@@ -66,7 +71,7 @@ export async function run(cfg, { flags, opts, rest }) {
         return EXIT.SKIP
       }
     }
-    const args = [join(ROOT, 'bin', 'agarmor.mjs'), 'divert', 'run', '--port=' + port]
+    const args = [join(ROOT, 'bin', ENTRY), 'divert', 'run', '--port=' + port]
     if (opts.mode) args.push('--mode=' + opts.mode)
     const child = spawn(process.execPath, args, { detached: true, stdio: 'ignore', cwd: ROOT })
     child.unref()

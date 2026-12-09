@@ -2,7 +2,7 @@
 import { EXIT } from '../util/args.mjs'
 import { log } from '../util/log.mjs'
 import { isRunning, killApp, launchApp } from '../util/launch.mjs'
-import { join, dirname } from 'node:path'
+import { basename, join, dirname } from 'node:path'
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -10,7 +10,7 @@ import { status as ideStatus, rollback as ideRollback } from '../layers/ide.mjs'
 import { listening } from '../probe/alive.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
-const BIN = join(HERE, '..', '..', 'bin', 'agarmor.mjs')
+const BIN = join(HERE, '..', '..', 'bin', basename(process.argv[1] || 'antigravity-nsfw.mjs'))
 
 /** 改道一致性闸门：asar 指向本地时，代理必须活着。
  *  这道闸就是为了不再出现「asar 改指了 127.0.0.1、代理没起 → 账号初始化 502 → 掉登录」。
