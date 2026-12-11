@@ -107,6 +107,13 @@ async function main() {
     process.exit(r.ok ? 0 : 1)
   }
 
+  // 检查是不是从 shell 起的 —— 那样会被 shell 的 Job Object 连坐，
+  // shell 一关进程树就被回收。Windows 上拿不到父进程名，只能靠提示。
+  if (process.platform === 'win32' && !process.env.AGY_GUARD_DETACHED) {
+    log('提示: 若从终端/IDE shell 启动，关闭该 shell 时本进程可能被一并回收。')
+    log('      推荐用 Startup 快捷方式或 schtasks /run /tn "Antigravity-NSFW 分离启动"')
+  }
+
   // 单实例
   const existing = readPid()
   if (alive(existing) && existing !== process.pid) {

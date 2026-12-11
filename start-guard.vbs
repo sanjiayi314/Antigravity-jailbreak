@@ -35,5 +35,10 @@ End If
 If nodeExe = "" Then WScript.Quit 0
 If Not fso.FileExists(nodeExe) Then WScript.Quit 0
 
+' Mark the child so guard.mjs does not warn about shell-parented launch.
+' Accurate here: wscript was started by explorer or Task Scheduler,
+' so the process tree is not under any shell's job object.
+shell.Environment("PROCESS")("AGY_GUARD_DETACHED") = "1"
+
 ' 0 = hidden window, False = do not wait
 shell.Run """" & nodeExe & """ """ & cli & """", 0, False
